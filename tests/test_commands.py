@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.cli import build_parser  # noqa: E402
-from ebookhack.commands import command_book  # noqa: E402
+from ebookhack.commands import command_book, command_list  # noqa: E402
 from ebookhack.config import DownloadSettings  # noqa: E402
 from ebookhack.models import (  # noqa: E402
     Book,
@@ -61,6 +61,12 @@ class FakeCache:
     def image_dir(self, novel_id):
         return self.root / 'images'
 
+    def list_books(self):
+        return []
+
+    def clear_book(self, novel_id):
+        return 0
+
 
 class FakePublisher:
     def publish(self, book, output_path, image_dir, on_progress=None):
@@ -98,6 +104,11 @@ class CommandBookTests(unittest.TestCase):
 
             output = Path(temporary) / 'output' / '测试书.epub'
             self.assertTrue(output.is_file())
+
+    def test_command_list_accepts_empty_library(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            args = build_parser().parse_args(['list'])
+            command_list(self.make_runtime(Path(temporary)), args)
 
     def test_command_book_with_custom_output_path(self):
         with tempfile.TemporaryDirectory() as temporary:

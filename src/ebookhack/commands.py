@@ -81,13 +81,32 @@ def _publish_and_report(
 
 
 def command_clear(runtime, args):
-    names = args.what or ('pages', 'images')
+    what = args.what
+    if what and all(part.isdigit() for part in what):
+        for novel_id in what:
+            removed = runtime.cache.clear_book(novel_id)
+            if removed:
+                stage('缓存', f'已清除小说 {novel_id} 的 {removed} 个缓存目录')
+            else:
+                stage('缓存', f'小说 {novel_id} 无缓存')
+        return
+    names = what or ('pages', 'images')
     for name, count in runtime.cache.clear(names).items():
         if count is None:
             stage('缓存', f'跳过 cache/{name}/（不存在）')
         else:
             stage('缓存', f'已清空 cache/{name}/（{count} 个缓存分组/文件）')
     stage('完成', '缓存已清空，下次运行将重新抓取全部内容。')
+
+
+def command_list(runtime, args):
+    books = runtime.cache.list_books()
+    if not books:
+        stage('书库', '没有已缓存的书')
+        return
+    stage('书库', f'共 {len(books)} 本书已缓存')
+    for novel_id, name, pages, images in books:
+        detail(f'{novel_id} · {name} · 页面 {pages} 个 · 图片 {images} 张')
 
 
 def command_page(runtime, args):
@@ -225,6 +244,7 @@ def _report_failures(failures, allow_partial):
 
 COMMANDS = {
     'clear': command_clear,
+    'list': command_list,
     'page': command_page,
     'chapter': command_chapter,
     'book': command_book,

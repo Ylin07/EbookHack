@@ -36,8 +36,11 @@ def build_parser(defaults=None):
         'clear', help='清空 cache/pages 与 cache/images，缺省全清',
     )
     clear.add_argument(
-        'what', nargs='*', choices=['pages', 'images'], help='只清指定缓存',
+        'what', nargs='*',
+        help='只清指定项：pages / images / 小说 ID',
     )
+
+    commands.add_parser('list', help='列出已缓存的书')
 
     page = commands.add_parser('page', help='单页 → TXT')
     page.add_argument('url')

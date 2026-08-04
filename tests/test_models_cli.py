@@ -79,6 +79,33 @@ class StorageTests(unittest.TestCase):
             self.assertTrue((store.images / '7-测试_书').is_dir())
             self.assertEqual(store.catalog_path('7').parent, named)
 
+    def test_list_books_reports_pages_and_images(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            store = CacheStore(Path(temporary))
+            store.ensure_book('7')
+            store.name_book_dirs('7', '测试书')
+            (store.pages / '7-测试书' / '1_1.html').write_bytes(b'x' * 1001)
+            (store.images / '7-测试书' / 'a.jpg').write_bytes(b'x' * 5001)
+            store.ensure_book('9')
+
+            books = store.list_books()
+
+            self.assertEqual(
+                books, [('7', '测试书', 1, 1), ('9', '9', 0, 0)],
+            )
+
+    def test_clear_book_removes_only_that_novel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            store = CacheStore(Path(temporary))
+            store.ensure_book('7')
+            store.name_book_dirs('7', '测试书')
+            store.ensure_book('9')
+
+            self.assertEqual(store.clear_book('7'), 2)
+            self.assertFalse((store.pages / '7-测试书').exists())
+            self.assertFalse((store.images / '7-测试书').exists())
+            self.assertTrue((store.pages / '9').exists())
+
     def test_existing_named_cache_dir_is_reused(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -61,6 +61,8 @@ python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.t
 ```bash
 python linovel.py clear              # 清空缓存（cache/pages/ + cache/images/）
 python linovel.py clear pages        # 只清页面缓存
+python linovel.py clear 204          # 只清某一本书的缓存（按小说 ID）
+python linovel.py list               # 列出所有已缓存的书（ID/书名/页面/图片数）
 ```
 
 ## 完整性保护

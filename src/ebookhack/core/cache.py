@@ -170,3 +170,49 @@ class CacheStore:
                     child.unlink()
             cleared[name] = len(children)
         return cleared
+
+    def list_books(self):
+        """Return sorted ``(novel id, display name, pages, images)`` tuples."""
+        books = {}
+        for base, kind in ((self.pages, 'pages'), (self.images, 'images')):
+            if not base.is_dir():
+                continue
+            for child in base.iterdir():
+                if not child.is_dir():
+                    continue
+                novel_id, sep, title = child.name.partition('-')
+                if not novel_id.isdigit():
+                    continue
+                entry = books.setdefault(
+                    novel_id, [title if sep else novel_id, 0, 0],
+                )
+                if kind == 'pages':
+                    entry[1] = sum(
+                        1 for path in child.glob('*.html')
+                        if self.complete(path)
+                    )
+                else:
+                    entry[2] = sum(
+                        1 for path in child.iterdir()
+                        if path.is_file() and '.part-' not in path.name
+                        and self.complete(path, IMAGE_MIN_SIZE)
+                    )
+        return sorted(
+            (novel_id, name, pages, images)
+            for novel_id, (name, pages, images) in books.items()
+        )
+
+    def clear_book(self, novel_id):
+        """Remove all cache directories (bare id or named) for one novel."""
+        removed = 0
+        prefix = f'{novel_id}-'
+        for base in (self.pages, self.images):
+            if not base.is_dir():
+                continue
+            for child in base.iterdir():
+                if not child.is_dir():
+                    continue
+                if child.name == str(novel_id) or child.name.startswith(prefix):
+                    shutil.rmtree(child)
+                    removed += 1
+        return removed
