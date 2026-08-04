@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -23,6 +23,7 @@ from ebookhack.bookshelf import (  # noqa: E402
 )
 from ebookhack.cli import build_parser  # noqa: E402
 from ebookhack.commands import command_bookshelf  # noqa: E402
+from ebookhack.core.cache import CacheStore  # noqa: E402
 
 
 def _make_minimal_epub(path, title='测试书', author='作者', cover_name=None):
@@ -57,7 +58,7 @@ def _make_minimal_epub(path, title='测试书', author='作者', cover_name=None
 
 
 def _make_html_book(html_dir, title='HTML测试书', with_image=False):
-    """Create a fake HTML book with optional images/ sibling directory."""
+    """Create an HTML fixture with an optional images/ sibling directory."""
     html_dir = Path(html_dir)
     html_dir.mkdir(parents=True, exist_ok=True)
     html_file = html_dir / f'{title}.html'
@@ -427,11 +428,7 @@ class CliParserTests(unittest.TestCase):
 
 class CommandBookshelfTests(unittest.TestCase):
     def make_runtime(self, root):
-        """Minimal runtime shim with just cache paths."""
-        cache = Mock()
-        cache.root = Path(root)
-        cache.output = Path(root) / 'output'
-        return SimpleNamespace(cache=cache)
+        return SimpleNamespace(cache=CacheStore(root))
 
     def test_reports_empty_on_missing_directory(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,115 +8,83 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.config import DownloadSettings  # noqa: E402
-from ebookhack.core.control import DownloadControl  # noqa: E402
 from ebookhack.errors import DownloadError  # noqa: E402
-from ebookhack.services.downloader import DownloadService  # noqa: E402
+from ebookhack.runtime import ApplicationRuntime  # noqa: E402
 
 
-class FakeSite:
-    def __init__(self, pages):
-        self.pages = iter(pages)
-
-    def iter_chapter_pages(self, novel_id, chapter_id):
-        page = 1
-        while True:
-            html = next(self.pages, None)
-            yield page, html
-            if html is None:
-                return
-            if '下一页' not in html:
-                return
-            page += 1
-
-    def parse_body(self, html, keep_images=False):
-        if html is None or 'TextContent' not in html:
-            return None
-        return '正文'
-
-    def parse_illustration_urls(self, html):
-        return []
-
-    def illustration_page(self, novel_id, chapter_id):
-        return '<div id="TextContent" class="TextContent"></div></div>'
+def complete_html(html):
+    return f'{html}\n<!-- {"x" * 1100} -->'
 
 
-class FakeAssets:
-    def download_many(self, novel_id, urls, executor=None, on_progress=None):
-        return []
+def chapter_html(text, next_page=None):
+    link = (
+        f'<a href="/novel/1/2_{next_page}.html">下一页</a>'
+        if next_page else ''
+    )
+    return complete_html(
+        '<div id="TextContent" class="TextContent">'
+        f'<p>{text}</p></div></div>{link}',
+    )
 
 
-class CountingSite(FakeSite):
-    """Track how many pages have been fetched by iter_chapter_pages."""
+def offline_runtime(root):
+    runtime = ApplicationRuntime.create(
+        settings=DownloadSettings(attempts=1), paths=root,
+    )
+    calls = []
 
-    def __init__(self, pages):
-        super().__init__(pages)
-        self.fetched = 0
+    def fetch(url, path, *args, **kwargs):
+        calls.append((url, path))
+        return '404'
 
-    def iter_chapter_pages(self, novel_id, chapter_id):
-        for item in super().iter_chapter_pages(novel_id, chapter_id):
-            if item[1] is not None:
-                self.fetched += 1
-            yield item
-
-
-class RecordingAssets(FakeAssets):
-    """Record how many pages were fetched when download_many is called."""
-
-    def __init__(self, site):
-        self.site = site
-        self.image_calls = []
-
-    def download_many(self, novel_id, urls, executor=None, on_progress=None):
-        self.image_calls.append(self.site.fetched)
-        return []
+    runtime.fetcher.fetch = fetch
+    return runtime, calls
 
 
 class CompletenessTests(unittest.TestCase):
-    def make_service(self, site):
-        return DownloadService(
-            DownloadSettings(),
-            cache=None,
-            site=site,
-            control=DownloadControl(),
-            assets=FakeAssets(),
-        )
-
     def test_chapter_page_failure_does_not_return_partial_text(self):
-        first_page = (
-            '<div id="TextContent" class="TextContent"><p>第一页</p></div></div>'
-            '<a href="/novel/1/2_2.html">下一页</a>'
-        )
-        service = self.make_service(FakeSite([first_page, None]))
-        with self.assertRaises(DownloadError):
-            service.chapter_text('1', '2')
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime, calls = offline_runtime(temporary)
+            runtime.cache.ensure_book('1')
+            runtime.cache.chapter_page_path('1', '2', 1).write_text(
+                chapter_html('第一页', next_page=2), encoding='utf-8',
+            )
+            with runtime:
+                with self.assertRaises(DownloadError):
+                    runtime.downloads.chapter_text('1', '2')
+
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0][1].endswith('2_2.html'))
 
     def test_empty_illustration_page_is_not_counted_as_success(self):
-        service = self.make_service(FakeSite([]))
-        with self.assertRaisesRegex(DownloadError, '未发现任何图片'):
-            service.illustration('1', '2')
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime, calls = offline_runtime(temporary)
+            runtime.cache.ensure_book('1')
+            runtime.cache.illustration_page_path('1', '2').write_text(
+                complete_html('<html><body>暂无插图</body></html>'),
+                encoding='utf-8',
+            )
+            with runtime:
+                with self.assertRaisesRegex(DownloadError, '未发现任何图片'):
+                    runtime.downloads.illustration('1', '2')
 
-    def test_chapter_text_fetches_all_pages_before_images(self):
-        first_page = (
-            '<div id="TextContent" class="TextContent"><p>第一页</p></div></div>'
-            '<a href="/novel/1/2_2.html">下一页</a>'
-        )
-        second_page = (
-            '<div id="TextContent" class="TextContent"><p>第二页</p></div></div>'
-        )
-        site = CountingSite([first_page, second_page])
-        assets = RecordingAssets(site)
-        service = DownloadService(
-            DownloadSettings(),
-            cache=None,
-            site=site,
-            control=DownloadControl(),
-            assets=assets,
-        )
+            self.assertEqual(calls, [])
 
-        text = service.chapter_text('1', '2')
+    def test_chapter_text_keeps_all_cached_pages_in_order(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime, calls = offline_runtime(temporary)
+            runtime.cache.ensure_book('1')
+            runtime.cache.chapter_page_path('1', '2', 1).write_text(
+                chapter_html('第一页', next_page=2), encoding='utf-8',
+            )
+            runtime.cache.chapter_page_path('1', '2', 2).write_text(
+                chapter_html('第二页'), encoding='utf-8',
+            )
+            with runtime:
+                text = runtime.downloads.chapter_text('1', '2')
 
-        self.assertEqual(text, '正文\n正文')
-        self.assertEqual(assets.image_calls, [2])
+            self.assertEqual(text, '第一页\n第二页')
+            self.assertEqual(calls, [])
 
 
 if __name__ == '__main__':
