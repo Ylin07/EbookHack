@@ -11,11 +11,13 @@
 ## 安装
 
 ```bash
-pip install -e .
+pip install -e .            # 基础安装（Python 3.9+）
+pip install -e ".[tui]"     # 额外安装 Textual 全屏配置界面（可选）
 ```
 
-需要 Python 3.8+，不再依赖系统 curl。安装后可使用 `linovel` 命令，
-也可直接运行源码入口 `python linovel.py`。
+需要 Python 3.9+，不再依赖系统 curl。安装后可使用 `linovel` 命令，
+也可直接运行源码入口 `python linovel.py`。未安装 `tui` extra 时
+`linovel config` 自动回退到简易向导。
 
 ## 用法
 
@@ -233,13 +235,15 @@ python linovel.py book 204 -d 0.05 --image-delay 0.02  # 高级：精确覆盖�
 ### 交互式配置 TUI
 
 ```bash
-python linovel.py config            # 交互式向导：方向键选择 + 数字输入 + 确认保存
+python linovel.py config            # 全屏 TUI：Tab 切换焦点，↑↓ 选择，Enter 确认
 python linovel.py config --show     # 只显示配置文件内容与生效配置
 python linovel.py config --reset    # 删除 config.json，恢复全部默认
 ```
 
-向导逐项显示当前值（来自 config.json 或内置默认），回车保持、↑/↓ 选择、
-`q` 取消；保存前预览将写入的 JSON 并二次确认。无真实终端时自动降级为提示。
+`config` 使用 [Textual](https://textual.textualize.io/) 全屏界面
+（需要 `pip install -e ".[tui]"`）：来源/格式/速率下拉选择、并发数字输入、
+保存与取消按钮、状态反馈；未安装时自动回退到简易向导。
+保存前只写入与默认不同的键。无真实终端时自动降级为提示。
 
 ## 注意事项
 
@@ -277,7 +281,8 @@ EbookHack/
 │   ├── cli.py                 # 参数解析、快捷键与进程退出码
 │   ├── commands.py            # book/chapter/page/clear/config 命令编排
 │   ├── config.py              # 单次运行的不可变下载配置
-│   ├── config_ui.py           # config.json 交互式配置向导（TUI）
+│   ├── config_ui.py           # config.json 简易配置向导（无 Textual 时回退）
+│   ├── config_tui.py          # config.json 全屏 TUI（Textual，可选依赖）
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖

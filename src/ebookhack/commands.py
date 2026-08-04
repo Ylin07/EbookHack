@@ -440,11 +440,21 @@ def command_config(runtime, args):
         if not sys.stdin.isatty():
             stage(
                 '提示',
-                '交互式向导需要真实终端；使用 config --show 查看，'
+                '交互式配置需要真实终端；使用 config --show 查看，'
                 '或直接编辑 config.json',
             )
             return
-        run_wizard(config_path)
+        try:
+            from .config_tui import run_config_tui
+        except ImportError:
+            stage(
+                '提示',
+                '未安装 Textual 全屏界面；运行 pip install -e ".[tui]" 获取，'
+                '当前使用简易向导',
+            )
+            run_wizard(config_path)
+        else:
+            run_config_tui(config_path)
 
 
 COMMANDS = {
