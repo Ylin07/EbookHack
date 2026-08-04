@@ -1,10 +1,12 @@
 import io
+import re
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import unquote
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -309,6 +311,22 @@ class GenerateBookshelfTests(unittest.TestCase):
             self.assertIn('作者名', content)
             self.assertIn('EPUB', content)
             self.assertIn('EbookHack', content)
+
+    def test_book_links_are_relative_to_shelf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / 'output'
+            book = _make_html_book(output_dir / '测试书', '测试书')
+            shelf = output_dir / 'bookshelf.html'
+
+            content = generate_bookshelf(
+                scan_books(output_dir), shelf,
+            ).read_text(encoding='utf-8')
+
+            href = re.search(r'<a class="card" href="([^"]+)"', content).group(1)
+            self.assertFalse(href.startswith('file:'))
+            self.assertEqual(
+                (shelf.parent / unquote(href)).resolve(), book.resolve(),
+            )
 
     def test_empty_books_list(self):
         with tempfile.TemporaryDirectory() as tmp:

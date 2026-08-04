@@ -1,12 +1,13 @@
 """Scan downloaded books and generate a visual HTML bookshelf page."""
 
 import hashlib
+import os
 import re
 import shutil
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 from xml.sax.saxutils import escape as xml_escape
 
 from .web_style import THEME_STYLESHEET
@@ -364,7 +365,9 @@ def generate_bookshelf(books, output_path, source_dir=None):
     cards = []
     for book in books:
         cover_filename = _materialize_cover(book, covers_dir)
-        cards.append(_render_card(book, cover_filename, covers_dir.name))
+        cards.append(_render_card(
+            book, cover_filename, covers_dir.name, output_path.parent,
+        ))
     cards_html = '\n'.join(cards) or (
         '<div class="empty" role="status"><p>书架还是空的。</p></div>'
     )
@@ -433,7 +436,7 @@ def _copy_file_cover(src_path, cache_stem, covers_dir):
     return dest_name
 
 
-def _render_card(book, cover_filename, covers_dir_name):
+def _render_card(book, cover_filename, covers_dir_name, shelf_dir):
     """Render a single book card as HTML."""
     title = book['title']
     author = book['author']
@@ -454,10 +457,12 @@ def _render_card(book, cover_filename, covers_dir_name):
             f'</div>'
         )
 
+    target = Path(path).resolve()
     try:
-        href = Path(path).resolve().as_uri()
-    except Exception:
-        href = path
+        relative = Path(os.path.relpath(target, shelf_dir)).as_posix()
+        href = quote(relative, safe='/')
+    except ValueError:
+        href = target.as_uri()
 
     return CARD_HTML.format(
         href=_escape_attr(href),
