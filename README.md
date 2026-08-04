@@ -15,6 +15,13 @@ pip install -e .            # 基础安装（Python 3.9+）
 pip install -e ".[tui]"     # 额外安装 Textual 全屏配置界面（可选）
 ```
 
+不使用打包安装时，也可直接用 requirements 文件安装：
+
+```bash
+pip install -r requirements.txt        # 主依赖
+pip install -r requirements-tui.txt    # 主依赖 + Textual（可选）
+```
+
 需要 Python 3.9+，不再依赖系统 curl。安装后可使用 `linovel` 命令，
 也可直接运行源码入口 `python linovel.py`。`linovel config` 的交互式
 配置依赖 `tui` extra，未安装时会提示先执行 `pip install -e ".[tui]"`。
