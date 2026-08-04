@@ -251,3 +251,7 @@ python -m unittest discover -s tests -v
 | `ApplicationRuntime` | 组装并管理一次命令所需的全部有状态依赖 |
 | `ProgressUI` | Rich 低密度进度 UI（TTY 动态 / 纯文本日志自适应） |
 | `CacheStore` | 路径、按小说 ID/书名管理页面与图片缓存 |
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。

@@ -7,6 +7,7 @@ name = "ebookhack"
 version = "0.6.0"
 description = "Download Linovelib novels as TXT, EPUB, PDF, or HTML"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.8"
 dependencies = [
     "httpx>=0.27",
