@@ -151,6 +151,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual(
             book_output_name('测试书', file_format='pdf'), '测试书.pdf',
         )
+        self.assertEqual(
+            book_output_name('测试书', file_format='txt'), '测试书.txt',
+        )
 
     def test_html_output_is_packaged_in_its_own_folder(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -174,6 +177,13 @@ class CliTests(unittest.TestCase):
         chapter = parser.parse_args(['chapter', '7', '11', '-f', 'html'])
         self.assertEqual(book.format, 'html')
         self.assertEqual(chapter.format, 'html')
+
+    def test_txt_is_available_for_book_and_chapter(self):
+        parser = build_parser()
+        book = parser.parse_args(['book', '7', '-f', 'txt'])
+        chapter = parser.parse_args(['chapter', '7', '11', '-f', 'txt'])
+        self.assertEqual(book.format, 'txt')
+        self.assertEqual(chapter.format, 'txt')
 
     def test_pdf_font_is_rejected_for_epub(self):
         args = build_parser().parse_args([

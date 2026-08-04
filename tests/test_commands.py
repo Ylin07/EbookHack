@@ -146,6 +146,24 @@ class CommandBookTests(unittest.TestCase):
                 (Path(temporary) / 'output/测试书9/测试书9.html').is_file(),
             )
 
+    def test_command_book_all_publishes_every_cached_book_as_txt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            runtime.cache.books = [
+                ('7', '缓存书七', 3, 2),
+                ('9', '缓存书九', 5, 4),
+            ]
+            args = build_parser().parse_args(['book', 'all', '-f', 'txt'])
+
+            command_book(runtime, args)
+
+            self.assertTrue(
+                (Path(temporary) / 'output/测试书7.txt').is_file(),
+            )
+            self.assertTrue(
+                (Path(temporary) / 'output/测试书9.txt').is_file(),
+            )
+
     def test_command_book_all_rejects_single_book_options(self):
         with tempfile.TemporaryDirectory() as temporary:
             runtime = self.make_runtime(Path(temporary))

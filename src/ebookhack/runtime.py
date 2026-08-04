@@ -10,6 +10,7 @@ from .core.network import HttpFetcher
 from .publishers.epub import EpubPublisher
 from .publishers.html import HtmlPublisher
 from .publishers.pdf import PdfPublisher
+from .publishers.txt import TxtPublisher
 from .services.assets import AssetDownloader
 from .services.downloader import DownloadService
 from .site.linovelib import LinovelibClient
@@ -28,6 +29,7 @@ class ApplicationRuntime:
     downloads: DownloadService
     epub_publisher: EpubPublisher
     html_publisher: HtmlPublisher
+    txt_publisher: TxtPublisher
 
     @classmethod
     def create(cls, settings=None, paths=None):
@@ -49,6 +51,7 @@ class ApplicationRuntime:
         )
         epub_publisher = EpubPublisher(control)
         html_publisher = HtmlPublisher(control)
+        txt_publisher = TxtPublisher(control)
         return cls(
             settings,
             cache,
@@ -59,6 +62,7 @@ class ApplicationRuntime:
             downloads,
             epub_publisher,
             html_publisher,
+            txt_publisher,
         )
 
     def publisher_for(self, format_name, pdf_font=None):
@@ -66,6 +70,8 @@ class ApplicationRuntime:
             return self.epub_publisher
         if format_name == 'html':
             return self.html_publisher
+        if format_name == 'txt':
+            return self.txt_publisher
         if format_name == 'pdf':
             return PdfPublisher(self.control, font_path=pdf_font)
         raise ValueError(f'不支持的输出格式: {format_name}')
