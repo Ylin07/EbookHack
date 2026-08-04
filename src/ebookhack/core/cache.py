@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,6 +17,13 @@ _WINDOWS_RESERVED = {
     *(f'COM{i}' for i in range(1, 10)),
     *(f'LPT{i}' for i in range(1, 10)),
 }
+
+
+@dataclass(frozen=True)
+class ClearSummary:
+    groups: int = 0
+    files: int = 0
+    bytes: int = 0
 
 
 def safe_filename(name, fallback='untitled'):
@@ -47,7 +55,7 @@ class CacheStore:
     """
 
     def __init__(self, root):
-        self.root = Path(root)
+        self.root = Path(root).resolve()
         self._named = {}
         self._scan_named_dirs()
 
@@ -155,21 +163,60 @@ class CacheStore:
         ) if image_dir.exists() else 0
         return pages, images
 
-    def clear(self, names):
+    def clear(self, names, dry_run=False):
         cleared = {}
         for name in names:
-            directory = getattr(self, name)
+            directory = self._clear_directory(name)
             if not directory.is_dir():
-                cleared[name] = None
+                cleared[name] = ClearSummary()
                 continue
             children = list(directory.iterdir())
-            for child in children:
-                if child.is_dir():
-                    shutil.rmtree(child)
-                else:
-                    child.unlink()
-            cleared[name] = len(children)
+            cleared[name] = self._summarize(children)
+            if not dry_run:
+                for child in children:
+                    self._remove(child)
+        if not dry_run:
+            self._named.clear()
+            self._scan_named_dirs()
         return cleared
+
+    def _clear_directory(self, name):
+        directories = {'pages': self.pages, 'images': self.images}
+        if name not in directories:
+            raise ValueError(f'不允许清理 cache/{name}')
+        if self.cache.is_symlink() or directories[name].is_symlink():
+            raise ValueError('不允许通过符号链接清理缓存')
+        cache = self.cache.resolve()
+        directory = directories[name].resolve()
+        if directory.parent != cache:
+            raise ValueError(f'缓存路径越界: {directory}')
+        return directory
+
+    @staticmethod
+    def _summarize(paths):
+        paths = list(paths)
+        files = size = 0
+        for path in paths:
+            if path.is_symlink():
+                files += 1
+                size += path.lstat().st_size
+                continue
+            if path.is_file():
+                files += 1
+                size += path.stat().st_size
+                continue
+            for child in path.rglob('*'):
+                if child.is_file() or child.is_symlink():
+                    files += 1
+                    size += child.lstat().st_size
+        return ClearSummary(len(paths), files, size)
+
+    @staticmethod
+    def _remove(path):
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
 
     def list_books(self):
         """Return sorted ``(novel id, display name, pages, images)`` tuples."""
@@ -202,17 +249,25 @@ class CacheStore:
             for novel_id, (name, pages, images) in books.items()
         )
 
-    def clear_book(self, novel_id):
+    def clear_book(self, novel_id, dry_run=False):
         """Remove all cache directories (bare id or named) for one novel."""
-        removed = 0
+        novel_id = str(novel_id)
+        if not novel_id.isdigit() or int(novel_id) <= 0:
+            raise ValueError(f'无效的小说 ID: {novel_id}')
+        targets = []
         prefix = f'{novel_id}-'
-        for base in (self.pages, self.images):
+        for name in ('pages', 'images'):
+            base = self._clear_directory(name)
             if not base.is_dir():
                 continue
             for child in base.iterdir():
-                if not child.is_dir():
+                if not child.is_dir() and not child.is_symlink():
                     continue
                 if child.name == str(novel_id) or child.name.startswith(prefix):
-                    shutil.rmtree(child)
-                    removed += 1
-        return removed
+                    targets.append(child)
+        summary = self._summarize(targets)
+        if not dry_run:
+            for target in targets:
+                self._remove(target)
+            self._named.pop(str(novel_id), None)
+        return summary

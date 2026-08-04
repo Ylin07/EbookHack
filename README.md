@@ -93,11 +93,18 @@ python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.t
 - `book all` 处理 `linovel list` 列出的全部缓存书籍；批量模式不接受 `-o/-t/-a/-v`
 
 ```bash
-python linovel.py clear              # 清空缓存（cache/pages/ + cache/images/）
-python linovel.py clear pages        # 只清页面缓存
-python linovel.py clear 204          # 只清某一本书的缓存（按小说 ID）
+python linovel.py clear                       # 不删除，仅显示安全用法
+python linovel.py clear 204                   # 清理某一本书的缓存（按小说 ID）
+python linovel.py clear pages --dry-run       # 预览全部页面缓存
+python linovel.py clear pages --yes           # 确认清理全部页面缓存
+python linovel.py clear images --yes          # 确认清理全部图片缓存
+python linovel.py clear all --yes             # 确认清理全部缓存
 python linovel.py list               # 列出所有已缓存的书（ID/书名/页面/图片数）
 ```
+
+`clear` 只接受小说 ID、`pages`、`images` 或 `all`。全量清理必须显式提供
+`--yes`；使用 `--dry-run` 可先查看缓存组数、文件数和体积。删除范围始终限制在
+`cache/pages/` 与 `cache/images/`，不会操作 `output/` 或项目中的其他目录。
 
 ## 完整性保护
 

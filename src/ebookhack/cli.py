@@ -30,6 +30,19 @@ def book_target(value):
     return 'all' if value.lower() == 'all' else positive_int(value)
 
 
+def clear_target(value):
+    """Accept one cache kind, ``all``, or a positive novel ID."""
+    target = value.lower()
+    if target in {'pages', 'images', 'all'}:
+        return target
+    try:
+        return str(positive_int(value))
+    except (TypeError, ValueError, argparse.ArgumentTypeError) as exc:
+        raise argparse.ArgumentTypeError(
+            '只能是小说 ID、pages、images 或 all',
+        ) from exc
+
+
 def build_parser(defaults=None):
     defaults = defaults or DownloadSettings()
     parser = argparse.ArgumentParser(
@@ -38,11 +51,19 @@ def build_parser(defaults=None):
     commands = parser.add_subparsers(dest='cmd', required=True)
 
     clear = commands.add_parser(
-        'clear', help='清空 cache/pages 与 cache/images，缺省全清',
+        'clear', help='安全清理指定书籍或缓存类型',
     )
     clear.add_argument(
-        'what', nargs='*',
-        help='只清指定项：pages / images / 小说 ID',
+        'what', nargs='*', type=clear_target,
+        help='小说 ID、pages、images 或 all；缺省不删除',
+    )
+    clear.add_argument(
+        '--yes', action='store_true',
+        help='确认执行 pages、images 或 all 全量清理',
+    )
+    clear.add_argument(
+        '--dry-run', action='store_true',
+        help='只显示将删除的内容，不执行删除',
     )
 
     commands.add_parser('list', help='列出已缓存的书')
