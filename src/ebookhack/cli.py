@@ -178,6 +178,19 @@ def build_parser(defaults=None):
 
     commands.add_parser('list', help='列出已缓存的书')
 
+    config = commands.add_parser(
+        'config', help='查看或交互式修改 config.json（TUI 向导）',
+    )
+    mode = config.add_mutually_exclusive_group()
+    mode.add_argument(
+        '--show', action='store_true',
+        help='只显示配置文件与生效配置，不进入向导',
+    )
+    mode.add_argument(
+        '--reset', action='store_true',
+        help='删除 config.json，全部恢复内置默认',
+    )
+
     page = commands.add_parser('page', help='单页 → TXT')
     page.add_argument('url')
     page.add_argument(

@@ -1,11 +1,13 @@
 """CLI command handlers and their compact presentation helpers."""
 
 import re
+import sys
 import time
 from pathlib import Path
 
 from .bookshelf import generate_bookshelf, scan_books
-from .config import DEFAULT_SOURCE
+from .config import CONFIG_NAME, DEFAULT_SOURCE
+from .config_ui import reset_config, run_wizard, show_config
 from .core.cache import safe_filename, valid_novel_id
 from .core.ui import ProgressUI, detail, stage
 from .errors import DownloadError, EbookHackError
@@ -428,9 +430,27 @@ def command_bookshelf(runtime, args):
     )
 
 
+def command_config(runtime, args):
+    config_path = runtime.cache.root / CONFIG_NAME
+    if args.show:
+        show_config(config_path)
+    elif args.reset:
+        reset_config(config_path)
+    else:
+        if not sys.stdin.isatty():
+            stage(
+                '提示',
+                '交互式向导需要真实终端；使用 config --show 查看，'
+                '或直接编辑 config.json',
+            )
+            return
+        run_wizard(config_path)
+
+
 COMMANDS = {
     'clear': command_clear,
     'list': command_list,
+    'config': command_config,
     'page': command_page,
     'chapter': command_chapter,
     'book': command_book,

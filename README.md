@@ -230,6 +230,17 @@ python linovel.py book 204 -d 0.05 --image-delay 0.02  # 高级：精确覆盖�
 支持 `source`、`format`、`pace`、`workers`、`image_workers` 五个键；
 无效值会被忽略并在运行时给出警告。命令行显式参数始终覆盖配置文件。
 
+### 交互式配置 TUI
+
+```bash
+python linovel.py config            # 交互式向导：方向键选择 + 数字输入 + 确认保存
+python linovel.py config --show     # 只显示配置文件内容与生效配置
+python linovel.py config --reset    # 删除 config.json，恢复全部默认
+```
+
+向导逐项显示当前值（来自 config.json 或内置默认），回车保持、↑/↓ 选择、
+`q` 取消；保存前预览将写入的 JSON 并二次确认。无真实终端时自动降级为提示。
+
 ## 注意事项
 
 1. 网站反爬敏感：遇大量 403 / 重试变多时调低 `--workers`、调大 `--delay`
@@ -264,8 +275,9 @@ EbookHack/
 │   └── images/<小说ID>-<书名>/
 ├── src/ebookhack/
 │   ├── cli.py                 # 参数解析、快捷键与进程退出码
-│   ├── commands.py            # book/chapter/page/clear 命令编排
+│   ├── commands.py            # book/chapter/page/clear/config 命令编排
 │   ├── config.py              # 单次运行的不可变下载配置
+│   ├── config_ui.py           # config.json 交互式配置向导（TUI）
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖
