@@ -4,6 +4,7 @@ import re
 import time
 from pathlib import Path
 
+from .bookshelf import generate_bookshelf, scan_books
 from .core.cache import safe_filename
 from .core.ui import ProgressUI, detail, stage
 from .errors import DownloadError
@@ -289,10 +290,49 @@ def _report_partial_failures(failures):
     stage('警告', '已明确允许部分输出，将在原目录位置标注失败章节。')
 
 
+def command_bookshelf(runtime, args):
+    directory = Path(args.dir)
+    if not directory.is_absolute():
+        directory = runtime.cache.root / directory
+    directory = directory.resolve()
+
+    if not directory.is_dir():
+        stage('书架', f'目录不存在: {directory}')
+        return
+
+    stage('书架', f'扫描 {directory}')
+    books = scan_books(directory)
+
+    if not books:
+        stage('书架', '未找到任何书籍文件（EPUB/PDF/HTML）')
+        return
+
+    stage('书架', f'找到 {len(books)} 本书')
+    for book in books:
+        detail(
+            f'{book["title"]} · {book["author"]} · '
+            f'{book["format"].upper()} · '
+            f'{display_size(book["size"])}',
+        )
+
+    output = Path(args.output)
+    if not output.is_absolute():
+        output = runtime.cache.root / output
+    output = output.resolve()
+
+    result = generate_bookshelf(books, output)
+    stage(
+        '完成',
+        f'书架已生成: {result} · '
+        f'{display_size(result.stat().st_size)}',
+    )
+
+
 COMMANDS = {
     'clear': command_clear,
     'list': command_list,
     'page': command_page,
     'chapter': command_chapter,
     'book': command_book,
+    'bookshelf': command_bookshelf,
 }

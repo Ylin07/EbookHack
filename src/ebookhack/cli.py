@@ -105,6 +105,18 @@ def build_parser(defaults=None):
         '--quiet', action='store_true',
         help='仅显示警告、错误和最终输出',
     )
+
+    bookshelf = commands.add_parser(
+        'bookshelf', help='生成书架页面（扫描已下载的书）',
+    )
+    bookshelf.add_argument(
+        '-d', '--dir', default='output',
+        help='扫描书籍的目录（默认 output/）',
+    )
+    bookshelf.add_argument(
+        '-o', '--output', default='bookshelf.html',
+        help='书架 HTML 输出路径（默认 bookshelf.html）',
+    )
     return parser
 
 
