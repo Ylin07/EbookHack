@@ -3,9 +3,17 @@
 import argparse
 import re
 import sys
+from pathlib import Path
 
 from .commands import COMMANDS
-from .config import DEFAULT_SOURCE, DownloadSettings
+from .config import (
+    DEFAULT_SOURCE,
+    FORMAT_CHOICES,
+    PACES,
+    DownloadSettings,
+    load_config,
+    sanitize_config,
+)
 from .core.control import DownloadCancelled, KeyboardController
 from .core.ui import stage
 from .errors import EbookHackError
@@ -55,14 +63,6 @@ def clear_target(value):
 SOURCE_CHOICES = tuple(SITES)
 
 
-def add_source_argument(parser):
-    parser.add_argument(
-        '-s', '--source', choices=SOURCE_CHOICES, default=None,
-        help='小说来源站点：' + ' | '.join(SOURCE_CHOICES) +
-             f'（默认 {DEFAULT_SOURCE}；page 命令按 URL 域名自动识别）',
-    )
-
-
 def detect_source_from_url(url):
     """Return the source a raw page URL belongs to, or None if unknown."""
     for source, entry in SITES.items():
@@ -71,14 +71,93 @@ def detect_source_from_url(url):
     return None
 
 
+def add_source_argument(parser):
+    group = parser.add_argument_group('来源')
+    group.add_argument(
+        '-s', '--source', choices=SOURCE_CHOICES, default=None,
+        help='小说来源站点：' + ' | '.join(SOURCE_CHOICES) +
+             f'（默认 {DEFAULT_SOURCE}；page 命令按 URL 域名自动识别）',
+    )
+
+
+def add_output_group(parser, *, author=False):
+    group = parser.add_argument_group('输出')
+    group.add_argument(
+        '-f', '--format', choices=FORMAT_CHOICES, default=None,
+        help='输出格式（默认 epub，可用 config.json 覆盖）',
+    )
+    group.add_argument(
+        '--pdf-font', help='PDF 使用的中文 TTF/TTC 字体文件',
+    )
+    group.add_argument(
+        '-o', '--output', help='输出文件路径（缺省 output/ 下按书名命名）',
+    )
+    group.add_argument(
+        '-t', '--title', help='书名/章节名覆盖',
+    )
+    if author:
+        group.add_argument('-a', '--author', help='作者覆盖')
+
+
+def add_pacing_group(parser, *, allow_partial=False):
+    group = parser.add_argument_group('下载控制')
+    settings = DownloadSettings()
+    group.add_argument(
+        '-w', '--workers', type=positive_int, default=None,
+        help=f'章节并发数（默认 {settings.workers}）',
+    )
+    group.add_argument(
+        '--image-workers', type=positive_int, default=None,
+        help=f'图片并发数（默认 {settings.image_workers}）',
+    )
+    group.add_argument(
+        '--pace', choices=tuple(PACES), default=None,
+        help='下载速率档位：' + ' | '.join(
+            f'{name}(页面{PACES[name]["page_rate"]:.0f}/s·'
+            f'图片{PACES[name]["image_rate"]:.0f}/s)'
+            for name in PACES
+        ) + '（默认 normal）',
+    )
+    group.add_argument(
+        '-d', '--delay', type=positive_float, default=None,
+        help='页面请求间隔秒（精确覆盖 --pace，高级选项）',
+    )
+    group.add_argument(
+        '--image-delay', '--img-delay', type=positive_float, default=None,
+        help='图片请求间隔秒（精确覆盖 --pace，高级选项）',
+    )
+    if allow_partial:
+        group.add_argument(
+            '--allow-partial', action='store_true',
+            help='接受下载失败，并在原目录位置标注',
+        )
+
+
+def add_logging_group(parser, *, debug=False):
+    group = parser.add_argument_group('日志')
+    if debug:
+        mode = group.add_mutually_exclusive_group()
+        mode.add_argument(
+            '--debug', action='store_true',
+            help='显示隐藏章节恢复详情等调试日志',
+        )
+        mode.add_argument(
+            '--quiet', action='store_true',
+            help='仅显示警告、错误和最终输出',
+        )
+    else:
+        group.add_argument(
+            '--quiet', action='store_true',
+            help='仅显示警告、错误和最终输出',
+        )
+
+
 def build_parser(defaults=None):
     defaults = defaults or DownloadSettings()
     parser = argparse.ArgumentParser(
         prog='linovel',
         description='轻小说下载工具（支持 ' + '、'.join(SOURCE_CHOICES) + '）',
     )
-    source_parent = argparse.ArgumentParser(add_help=False)
-    add_source_argument(source_parent)
     commands = parser.add_subparsers(dest='cmd', required=True)
 
     clear = commands.add_parser(
@@ -99,85 +178,44 @@ def build_parser(defaults=None):
 
     commands.add_parser('list', help='列出已缓存的书')
 
-    page = commands.add_parser(
-        'page', help='单页 → TXT', parents=[source_parent],
-    )
+    page = commands.add_parser('page', help='单页 → TXT')
     page.add_argument('url')
-    page.add_argument('-o', help='输出文件（缺省 output/out.txt）')
-
-    rate_help = (
-        f'页面请求间隔秒 (默认 {1 / defaults.page_rate:.2f} '
-        f'→ {defaults.page_rate:.0f}/秒)'
+    page.add_argument(
+        '-o', '--output', help='输出文件（缺省 output/out.txt）',
     )
+    add_source_argument(page)
+
     chapter = commands.add_parser(
-        'chapter', help='单章 → TXT/EPUB/PDF/HTML', parents=[source_parent],
+        'chapter', help='单章 → TXT/EPUB/PDF/HTML',
     )
     chapter.add_argument('nid', type=positive_int)
     chapter.add_argument('cid', type=positive_int)
-    chapter.add_argument('-o')
-    chapter.add_argument('-t')
-    chapter.add_argument(
-        '-f', '--format', choices=['txt', 'epub', 'pdf', 'html'], default='epub',
-        help='输出格式（默认 epub）',
-    )
-    chapter.add_argument('--pdf-font', help='PDF 使用的中文 TTF/TTC 字体文件')
-    chapter.add_argument('-d', '--delay', type=positive_float, help=rate_help)
-    chapter.add_argument(
-        '--img-delay', type=positive_float,
-        help=f'图片请求间隔秒 (默认 {1 / defaults.image_rate:.2f})',
-    )
-    chapter.add_argument(
-        '--quiet', action='store_true', help='仅显示警告、错误和最终输出',
-    )
+    add_output_group(chapter)
+    add_pacing_group(chapter)
+    add_source_argument(chapter)
+    add_logging_group(chapter, debug=True)
 
     book = commands.add_parser(
         'book', help='整本/全部缓存书籍 → TXT/EPUB/PDF/HTML',
-        parents=[source_parent],
     )
     book.add_argument(
         'nid', type=book_target,
         help='小说 ID；使用 all 处理全部已缓存书籍',
     )
-    book.add_argument('-o')
-    book.add_argument('-t')
-    book.add_argument('-a')
-    book.add_argument(
-        '-f', '--format', choices=['txt', 'epub', 'pdf', 'html'], default='epub',
-        help='输出格式（默认 epub）',
-    )
-    book.add_argument('--pdf-font', help='PDF 使用的中文 TTF/TTC 字体文件')
-    book.add_argument(
+    add_output_group(book, author=True)
+    volumes = book.add_argument_group('范围')
+    volumes.add_argument(
         '-v', '--volumes', help='卷范围: 2 / 2-5 / 2,4-6 (按目录顺序)',
     )
-    book.add_argument(
-        '-w', '--workers', type=positive_int, default=defaults.workers,
-        help=f'章节并发数 (默认 {defaults.workers})',
-    )
-    book.add_argument('-d', '--delay', type=positive_float, help=rate_help)
-    book.add_argument(
-        '--img-delay', type=positive_float,
-        help=f'图片请求间隔秒 (默认 {1 / defaults.image_rate:.2f} '
-             f'→ {defaults.image_rate:.0f}/秒, CDN)',
-    )
-    book.add_argument(
-        '--allow-partial', action='store_true',
-        help='明确允许下载失败，并在原目录位置生成说明页',
-    )
-    logging = book.add_mutually_exclusive_group()
-    logging.add_argument(
-        '--debug', action='store_true',
-        help='显示隐藏章节恢复详情等调试日志',
-    )
-    logging.add_argument(
-        '--quiet', action='store_true',
-        help='仅显示警告、错误和最终输出',
-    )
+    add_pacing_group(book, allow_partial=True)
+    add_source_argument(book)
+    add_logging_group(book, debug=True)
 
     bookshelf = commands.add_parser(
         'bookshelf', help='生成书架页面（扫描已下载的书）',
     )
     bookshelf.add_argument(
-        '-d', '--dir', default='output',
+        '--dir', default='output',
         help='扫描书籍的目录（默认 output/）',
     )
     bookshelf.add_argument(
@@ -187,13 +225,18 @@ def build_parser(defaults=None):
     return parser
 
 
-def settings_from_args(args, defaults=None):
+def settings_from_args(args, defaults=None, config=None):
     defaults = defaults or DownloadSettings()
+    config = config or {}
     return defaults.with_cli_overrides(
-        source=getattr(args, 'source', None),
-        workers=getattr(args, 'workers', None),
+        source=getattr(args, 'source', None) or config.get('source'),
+        workers=getattr(args, 'workers', None) or config.get('workers'),
+        image_workers=(
+            getattr(args, 'image_workers', None) or config.get('image_workers')
+        ),
+        pace=getattr(args, 'pace', None) or config.get('pace'),
         page_delay=getattr(args, 'delay', None),
-        image_delay=getattr(args, 'img_delay', None),
+        image_delay=getattr(args, 'image_delay', None),
     )
 
 
@@ -208,11 +251,15 @@ def run(args, runtime):
 
 def main(argv=None):
     _configure_console_encoding()
-    defaults = DownloadSettings()
-    args = build_parser(defaults).parse_args(argv)
-    if args.cmd == 'page' and args.source is None:
-        args.source = detect_source_from_url(args.url)
-    settings = settings_from_args(args, defaults)
+    raw_config = load_config(Path.cwd().resolve())
+    config = sanitize_config(raw_config)
+    for key in raw_config:
+        if key not in config:
+            stage('警告', f'config.json 的 "{key}" 无效，已忽略')
+    args = build_parser().parse_args(argv)
+    if getattr(args, 'format', None) is None:
+        args.format = config.get('format', 'epub')
+    settings = settings_from_args(args, config=config)
 
     with ApplicationRuntime.create(settings) as runtime:
         keyboard = _start_keyboard(runtime, args)

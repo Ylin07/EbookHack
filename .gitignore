@@ -11,3 +11,6 @@ cache/
 output/
 *.epub
 _t.log
+
+# Optional local preferences
+config.json

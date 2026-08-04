@@ -24,7 +24,11 @@ from ebookhack.commands import (  # noqa: E402
     display_size,
     html_package_path,
 )
-from ebookhack.config import DownloadSettings  # noqa: E402
+from ebookhack.config import (  # noqa: E402
+    DownloadSettings,
+    load_config,
+    sanitize_config,
+)
 from ebookhack.core import ui  # noqa: E402
 from ebookhack.core.cache import (  # noqa: E402
     CacheStore,
@@ -241,13 +245,62 @@ class CliTests(unittest.TestCase):
     def test_cli_overrides_return_new_immutable_settings(self):
         defaults = DownloadSettings()
         args = type('Args', (), {
-            'workers': 4, 'delay': 0.5, 'img_delay': 0.25,
+            'workers': 4, 'delay': 0.5, 'image_delay': 0.25,
         })()
         configured = settings_from_args(args, defaults)
         self.assertEqual(configured.workers, 4)
         self.assertEqual(configured.page_rate, 2.0)
         self.assertEqual(configured.image_rate, 4.0)
         self.assertEqual(defaults.workers, 4)
+
+    def test_pace_presets_map_to_channel_rates(self):
+        settings = DownloadSettings()
+        fast = settings.with_cli_overrides(pace='fast')
+        self.assertEqual((fast.page_rate, fast.image_rate), (20.0, 50.0))
+        conservative = settings.with_cli_overrides(pace='conservative')
+        self.assertEqual(
+            (conservative.page_rate, conservative.image_rate), (2.0, 5.0),
+        )
+        # 显式 delay 按通道覆盖 pace 预设
+        mixed = settings.with_cli_overrides(pace='fast', page_delay=0.5)
+        self.assertEqual((mixed.page_rate, mixed.image_rate), (2.0, 50.0))
+        with self.assertRaises(ValueError):
+            settings.with_cli_overrides(pace='turbo')
+
+    def test_image_delay_alias_is_accepted(self):
+        parser = build_parser()
+        old = parser.parse_args(['book', '7', '--img-delay', '0.5'])
+        new = parser.parse_args(['book', '7', '--image-delay', '0.25'])
+        self.assertEqual(old.image_delay, 0.5)
+        self.assertEqual(new.image_delay, 0.25)
+
+    def test_config_file_is_loaded_and_sanitized(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'config.json').write_text(
+                '{"pace": "fast", "format": "pdf", "source": "wenku8", '
+                '"workers": 8, "bogus": 1}',
+                encoding='utf-8',
+            )
+            config = sanitize_config(load_config(root))
+            self.assertEqual(config, {'pace': 'fast', 'format': 'pdf',
+                                      'source': 'wenku8', 'workers': 8})
+
+    def test_missing_and_malformed_config_yield_empty(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.assertEqual(load_config(root), {})
+            (root / 'config.json').write_text('not json', encoding='utf-8')
+            self.assertEqual(load_config(root), {})
+            (root / 'config.json').write_text('[1, 2]', encoding='utf-8')
+            self.assertEqual(load_config(root), {})
+
+    def test_sanitize_config_drops_invalid_values(self):
+        config = sanitize_config({
+            'pace': 'turbo', 'source': 'bogus', 'format': 'mobi',
+            'workers': -1, 'image_workers': 'six',
+        })
+        self.assertEqual(config, {})
 
 
 class ProgressUITests(unittest.TestCase):

@@ -173,7 +173,9 @@ def command_list(runtime, args):
 
 def command_page(runtime, args):
     text = runtime.downloads.download_page_text(args.url)
-    output = Path(args.o) if args.o else runtime.cache.output_path('out.txt')
+    output = (
+        Path(args.output) if args.output else runtime.cache.output_path('out.txt')
+    )
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text + '\n', encoding='utf-8')
@@ -183,7 +185,7 @@ def command_page(runtime, args):
 def command_chapter(runtime, args):
     started = time.monotonic()
     novel_id = internal_novel_id(args.nid, args.source)
-    title = args.t or f'第{args.cid}章'
+    title = args.title or f'第{args.cid}章'
     format_name = args.format.upper()
     if not args.quiet:
         pages, images = runtime.cache.statistics(novel_id)
@@ -205,7 +207,7 @@ def command_chapter(runtime, args):
         progress.done()
 
     file_name = f'{safe_filename(title)}.{args.format}'
-    output = Path(args.o) if args.o else (
+    output = Path(args.output) if args.output else (
         html_package_path(runtime.cache, file_name)
         if args.format == 'html' else runtime.cache.output_path(file_name)
     )
@@ -282,9 +284,9 @@ def command_book(runtime, args):
 def _command_all_books(runtime, args):
     unsupported = [
         flag for flag, value in (
-            ('-o/--output', args.o),
-            ('-t', args.t),
-            ('-a', args.a),
+            ('-o/--output', args.output),
+            ('-t/--title', args.title),
+            ('-a/--author', args.author),
             ('-v/--volumes', args.volumes),
         )
         if value is not None
@@ -338,9 +340,9 @@ def _command_single_book(runtime, args, novel_id):
             stage('缓存', f'页面 {pages} 个 · 图片 {images} 张')
 
     output, result = run_book(
-        runtime, novel_id, volumes=args.volumes, title=args.t,
-        author=args.a, file_format=args.format, pdf_font=args.pdf_font,
-        allow_partial=args.allow_partial, output=args.o,
+        runtime, novel_id, volumes=args.volumes, title=args.title,
+        author=args.author, file_format=args.format, pdf_font=args.pdf_font,
+        allow_partial=args.allow_partial, output=args.output,
         on_plan=report_plan, quiet=args.quiet,
     )
     _report_partial_failures(result.failures)

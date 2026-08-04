@@ -420,10 +420,12 @@ class CliParserTests(unittest.TestCase):
     def test_bookshelf_custom_dir_and_output(self):
         parser = build_parser()
         args = parser.parse_args(
-            ['bookshelf', '-d', '/my/books', '-o', '/out/shelf.html'],
+            ['bookshelf', '--dir', '/my/books', '-o', '/out/shelf.html'],
         )
         self.assertEqual(args.dir, '/my/books')
         self.assertEqual(args.output, '/out/shelf.html')
+        with self.assertRaises(SystemExit):
+            parser.parse_args(['bookshelf', '-d', '/my/books'])
 
 
 class CommandBookshelfTests(unittest.TestCase):

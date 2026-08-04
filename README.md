@@ -103,12 +103,13 @@ python linovel.py clear wenku8_2253
 
 ```
 
-参数：`-t 书名/章节名`、`-a 作者`、`-o 输出文件`、`-v 卷范围`、
-`-f txt|epub|pdf|html`、`--pdf-font 字体文件`。
+参数：`-f/--format`、`-o/--output`、`-t/--title`、`-a/--author`、`-v/--volumes`、
+`--pace`、`--pdf-font 字体文件`、`-s/--source`（帮助信息按「输出/范围/下载控制/
+来源/日志」分组展示；`--help` 可查看完整说明）。
 - 三种粒度：整本（`book` 不带 `-v`）/ 卷（`book -v`）/ 章（`chapter`）
 - 卷号按目录页顺序 1 起算（卷 0 也占一个序号）
 - 单卷输出以卷名命名，多卷以书名+范围命名；书名作者不传则自动从页面提取
-- **输出默认到 `output/` 目录**；传 `-o` 则精确使用指定路径
+- **输出默认到 `output/` 目录**；传 `-o/--output` 则精确使用指定路径
 - `book all` 处理 `linovel list` 列出的全部缓存书籍；批量模式不接受 `-o/-t/-a/-v`
 
 ```bash
@@ -183,11 +184,12 @@ TTY 中下载阶段只显示一条低密度动态进度：进度条、完成数�
 **HTTPX 持久连接池 + 令牌桶双通道**：正文页默认 **5 请求/秒**（间隔 0.20 秒）、
 图片约 **15 请求/秒**（间隔约 0.07 秒）。默认使用 4 个章节线程和全书共享的 6 个图片线程；
 TCP/TLS
-连接会被复用，不再为每个请求启动 curl 进程。可调：
+连接会被复用，不再为每个请求启动 curl 进程。速率用一个档位表达：
 
 ```bash
-python linovel.py book 204 -d 0.05 --img-delay 0.02  # 更快（页面 20/s, 图片 50/s）
-python linovel.py book 204 -d 0.5 --img-delay 0.2    # 保守（反爬敏感时）
+python linovel.py book 204 --pace fast          # 更快（页面 20/s, 图片 50/s）
+python linovel.py book 204 --pace conservative  # 保守（页面 2/s, 图片 5/s，反爬敏感时）
+python linovel.py book 204 -d 0.05 --image-delay 0.02  # 高级：精确覆盖各通道间隔秒
 ```
 
 - 限速：令牌桶精确控制全局速率，并发只重叠网络等待、不产生请求突刺
@@ -209,6 +211,24 @@ python linovel.py book 204 -d 0.5 --img-delay 0.2    # 保守（反爬敏感时�
 `cache/pages/<来源>_<小说ID>/`，随后自动重命名；再次运行时自动复用已有命名目录。
 图片文件名包含 URL 哈希，避免不同章节或小说相互覆盖。
 **中断后重新运行同一条命令即续传**，已下载的内容秒过。
+
+## 配置文件（可选）
+
+在项目根目录放置 `config.json` 可持久化常用参数，避免每次重复输入。
+优先级：**命令行参数 > config.json > 内置默认**。
+
+```json
+{
+  "source": "linovelib",
+  "format": "epub",
+  "pace": "normal",
+  "workers": 4,
+  "image_workers": 6
+}
+```
+
+支持 `source`、`format`、`pace`、`workers`、`image_workers` 五个键；
+无效值会被忽略并在运行时给出警告。命令行显式参数始终覆盖配置文件。
 
 ## 注意事项
 
