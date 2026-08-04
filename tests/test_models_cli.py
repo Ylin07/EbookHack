@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.cli import (  # noqa: E402
+    book_target,
     build_parser,
     positive_float,
     positive_int,
@@ -138,6 +139,12 @@ class ModelTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_book_accepts_all_as_batch_target(self):
+        args = build_parser().parse_args(['book', 'all', '-f', 'html'])
+        self.assertEqual(args.nid, 'all')
+        self.assertEqual(args.format, 'html')
+        self.assertEqual(book_target('ALL'), 'all')
+
     def test_whole_book_default_name_has_no_none_volume(self):
         self.assertEqual(book_output_name('测试书'), '测试书.epub')
         self.assertNotIn('None', book_output_name('测试书'))

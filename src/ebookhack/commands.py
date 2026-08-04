@@ -7,7 +7,7 @@ from pathlib import Path
 from .bookshelf import generate_bookshelf, scan_books
 from .core.cache import safe_filename
 from .core.ui import ProgressUI, detail, stage
-from .errors import DownloadError
+from .errors import DownloadError, EbookHackError
 
 
 def display_size(size):
@@ -234,13 +234,60 @@ def run_book(
 
 
 def command_book(runtime, args):
+    if args.nid == 'all':
+        return _command_all_books(runtime, args)
+    return _command_single_book(runtime, args, args.nid)
+
+
+def _command_all_books(runtime, args):
+    unsupported = [
+        flag for flag, value in (
+            ('-o/--output', args.o),
+            ('-t', args.t),
+            ('-a', args.a),
+            ('-v/--volumes', args.volumes),
+        )
+        if value is not None
+    ]
+    if unsupported:
+        raise ValueError(
+            f'book all 不支持单书参数: {", ".join(unsupported)}',
+        )
+
+    books = runtime.cache.list_books()
+    if not books:
+        stage('书库', '没有已缓存的书；请先用 book <小说ID> 建立缓存')
+        return
+
+    if not args.quiet:
+        stage('任务', f'批量处理 {len(books)} 本已缓存书籍 · {args.format.upper()}')
+
+    failures = []
+    for index, (novel_id, name, _, _) in enumerate(books, 1):
+        if not args.quiet:
+            stage('任务', f'{index}/{len(books)} · {name} · ID {novel_id}')
+        try:
+            _command_single_book(runtime, args, novel_id)
+        except (EbookHackError, ValueError) as exc:
+            failures.append((novel_id, name, exc))
+            stage('失败', f'{name} · ID {novel_id} · {exc}')
+
+    succeeded = len(books) - len(failures)
+    if failures:
+        raise DownloadError(
+            f'批量处理结束：成功 {succeeded} 本，失败 {len(failures)} 本',
+        )
+    stage('完成', f'批量处理完成 · 共 {succeeded} 本 {args.format.upper()}')
+
+
+def _command_single_book(runtime, args, novel_id):
     started = time.monotonic()
 
     def report_plan(plan):
         _report_catalog(plan, args)
         if not args.quiet:
-            pages, images = runtime.cache.statistics(args.nid)
-            stage('书籍', f'{plan.title} · {plan.author} · ID {args.nid}')
+            pages, images = runtime.cache.statistics(novel_id)
+            stage('书籍', f'{plan.title} · {plan.author} · ID {novel_id}')
             stage(
                 '范围',
                 f'{len(plan.volumes)}/{plan.all_volume_count} 卷 · '
@@ -249,7 +296,7 @@ def command_book(runtime, args):
             stage('缓存', f'页面 {pages} 个 · 图片 {images} 张')
 
     output, result = run_book(
-        runtime, args.nid, volumes=args.volumes, title=args.t,
+        runtime, novel_id, volumes=args.volumes, title=args.t,
         author=args.a, file_format=args.format, pdf_font=args.pdf_font,
         allow_partial=args.allow_partial, output=args.o,
         on_plan=report_plan, quiet=args.quiet,

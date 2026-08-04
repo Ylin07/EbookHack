@@ -43,6 +43,9 @@ python linovel.py book 204 -f pdf --pdf-font C:\Windows\Fonts\Deng.ttf
 # 生成浏览器阅读的 HTML（输出为 <书名>/ 文件夹：html + images/）
 python linovel.py book 204 -f html
 
+# 将所有已缓存书籍批量导出为 HTML（复用缓存并补齐缺失内容）
+python linovel.py book all -f html
+
 # 单章下载
 python linovel.py chapter 204 22520 -t "第一章 拜入师门" -o 第一章.epub
 python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f pdf
@@ -58,6 +61,7 @@ python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.t
 - 卷号按目录页顺序 1 起算（卷 0 也占一个序号）
 - 单卷输出以卷名命名，多卷以书名+范围命名；书名作者不传则自动从页面提取
 - **输出默认到 `output/` 目录**；传 `-o` 则精确使用指定路径
+- `book all` 处理 `linovel list` 列出的全部缓存书籍；批量模式不接受 `-o/-t/-a/-v`
 
 ```bash
 python linovel.py clear              # 清空缓存（cache/pages/ + cache/images/）

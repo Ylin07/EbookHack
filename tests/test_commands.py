@@ -29,8 +29,11 @@ class FakeDownloads:
         self, novel_id, volume_indices=None, title=None, author=None,
         catalog=None,
     ):
+        book_title = title or (
+            '测试书' if str(novel_id) == '5027' else f'测试书{novel_id}'
+        )
         return BookPlan(
-            novel_id, '测试书', '作者',
+            novel_id, book_title, author or '作者',
             [Volume('卷一', [Chapter.text_chapter('1', '第一章', '正文')])],
             all_volume_count=2,
         )
@@ -52,6 +55,7 @@ class FakeSite:
 class FakeCache:
     def __init__(self, root):
         self.root = Path(root)
+        self.books = []
 
     def statistics(self, novel_id):
         return (1, 1)
@@ -65,7 +69,7 @@ class FakeCache:
         return self.root / 'images'
 
     def list_books(self):
-        return []
+        return self.books
 
     def clear_book(self, novel_id):
         return 0
@@ -123,6 +127,58 @@ class CommandBookTests(unittest.TestCase):
             command_book(self.make_runtime(temporary), args)
 
             self.assertTrue(target.is_file())
+
+    def test_command_book_all_publishes_every_cached_book_as_html(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            runtime.cache.books = [
+                ('7', '缓存书七', 3, 2),
+                ('9', '缓存书九', 5, 4),
+            ]
+            args = build_parser().parse_args(['book', 'all', '-f', 'html'])
+
+            command_book(runtime, args)
+
+            self.assertTrue(
+                (Path(temporary) / 'output/测试书7/测试书7.html').is_file(),
+            )
+            self.assertTrue(
+                (Path(temporary) / 'output/测试书9/测试书9.html').is_file(),
+            )
+
+    def test_command_book_all_rejects_single_book_options(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            args = build_parser().parse_args([
+                'book', 'all', '-f', 'html', '-o', 'combined.html',
+            ])
+
+            with self.assertRaisesRegex(ValueError, 'book all'):
+                command_book(runtime, args)
+
+    def test_command_book_all_continues_after_one_book_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            runtime.cache.books = [
+                ('7', '失败书', 1, 0),
+                ('9', '成功书', 1, 0),
+            ]
+            prepare_book = runtime.downloads.prepare_book
+
+            def prepare(novel_id, *args, **kwargs):
+                if novel_id == '7':
+                    raise DownloadError('模拟失败')
+                return prepare_book(novel_id, *args, **kwargs)
+
+            runtime.downloads.prepare_book = prepare
+            args = build_parser().parse_args(['book', 'all', '-f', 'html'])
+
+            with self.assertRaisesRegex(DownloadError, '成功 1 本，失败 1 本'):
+                command_book(runtime, args)
+
+            self.assertTrue(
+                (Path(temporary) / 'output/测试书9/测试书9.html').is_file(),
+            )
 
     def test_download_failure_does_not_publish_without_allow_partial(self):
         with tempfile.TemporaryDirectory() as temporary:
