@@ -49,6 +49,10 @@ python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f pdf
 
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
+
+# 启动本地网页界面（浏览器里管理书库、下载、看进度）
+python linovel.py gui                 # 默认 http://127.0.0.1:8000
+python linovel.py gui --port 9000 --no-browser
 ```
 
 参数：`-t 书名/章节名`、`-a 作者`、`-o 输出文件`、`-v 卷范围`、
@@ -170,6 +174,9 @@ EbookHack/
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖
+│   ├── gui/                   # 本地网页界面
+│   │   ├── server.py          # HTTP API + SSE 进度推送 + 后台下载
+│   │   └── static/index.html  # 书库/下载/进度页面（夜晚模式）
 │   ├── core/                  # 基础设施
 │   │   ├── cache.py           # 路径、缓存读写、命名目录与文件名安全
 │   │   ├── control.py         # P/Q 热键、线程暂停门与安全退出

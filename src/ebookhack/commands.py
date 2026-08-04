@@ -109,6 +109,12 @@ def command_list(runtime, args):
         detail(f'{novel_id} · {name} · 页面 {pages} 个 · 图片 {images} 张')
 
 
+def command_gui(runtime, args):
+    from .gui import serve
+
+    serve(port=args.port, open_browser=not args.no_browser)
+
+
 def command_page(runtime, args):
     text = runtime.downloads.download_page_text(args.url)
     output = Path(args.o) if args.o else runtime.cache.output_path('out.txt')
@@ -153,61 +159,97 @@ def command_chapter(runtime, args):
     _publish_and_report(runtime, book, args, output, started, summary, progress)
 
 
-def command_book(runtime, args):
-    started = time.monotonic()
-    format_name = args.format.upper()
-    catalog = runtime.site.catalog(args.nid)
+def run_book(
+    runtime, novel_id, *, volumes=None, title=None, author=None,
+    file_format='epub', pdf_font=None, allow_partial=False,
+    output=None, progress=None, on_plan=None, quiet=False,
+):
+    """Download and publish one book; returns ``(output_path, result)``.
+
+    Shared by the CLI and the web GUI. ``progress`` is any object with the
+    ProgressUI interface; ``on_plan`` receives the prepared BookPlan before
+    the download starts (used for catalog reporting).
+    """
+    catalog = runtime.site.catalog(novel_id)
     selected = (
-        parse_volume_range(args.volumes, len(catalog.volumes))
-        if args.volumes else None
+        parse_volume_range(volumes, len(catalog.volumes))
+        if volumes else None
     )
     plan = runtime.downloads.prepare_book(
-        args.nid,
-        selected,
-        title=args.t,
-        author=args.a,
-        catalog=catalog,
+        novel_id, selected, title=title, author=author, catalog=catalog,
     )
+    if on_plan:
+        on_plan(plan)
 
-    _report_catalog(plan, args)
-    if not args.quiet:
-        pages, images = runtime.cache.statistics(args.nid)
-        stage('书籍', f'{plan.title} · {plan.author} · ID {args.nid}')
-        stage(
-            '范围',
-            f'{len(plan.volumes)}/{plan.all_volume_count} 卷 · '
-            f'{plan.total} 个条目 · {runtime.settings.workers} 并发',
-        )
-        stage('缓存', f'页面 {pages} 个 · 图片 {images} 张')
-
-    progress = ProgressUI(plan.total, quiet=args.quiet)
+    if progress is None:
+        progress = ProgressUI(plan.total, quiet=quiet)
     runtime.fetcher.on_status = progress.activity
     try:
         result = runtime.downloads.download_book(
-            plan, progress, allow_partial=args.allow_partial,
+            plan, progress, allow_partial=allow_partial,
         )
     finally:
         progress.done()
-
-    _report_failures(result.failures, args.allow_partial)
     if not result.book.volumes:
-        raise DownloadError(f'没有成功下载的内容，未生成 {format_name}')
+        raise DownloadError(
+            f'没有成功下载的内容，未生成 {file_format.upper()}',
+        )
 
     single = len(plan.volumes) == 1
     output_name = book_output_name(
-        plan.title, args.volumes, single, file_format=args.format,
+        plan.title, volumes, single, file_format=file_format,
     )
-    output = Path(args.o) if args.o else (
+    output_path = Path(output) if output else (
         html_package_path(runtime.cache, output_name)
-        if args.format == 'html' else runtime.cache.output_path(output_name)
+        if file_format == 'html' else runtime.cache.output_path(output_name)
     )
+    on_progress = None
+    if progress is not None:
+        on_progress = lambda done, total: progress.activity(
+            f'打包 {done}/{total}',
+        )
+    output_path = runtime.publisher_for(file_format, pdf_font).publish(
+        result.book, output_path, runtime.cache.image_dir(novel_id),
+        on_progress=on_progress,
+    )
+    return output_path, result
+
+
+def command_book(runtime, args):
+    started = time.monotonic()
+    format_name = args.format.upper()
+    plan_holder = {}
+
+    def report_plan(plan):
+        plan_holder['plan'] = plan
+        _report_catalog(plan, args)
+        if not args.quiet:
+            pages, images = runtime.cache.statistics(args.nid)
+            stage('书籍', f'{plan.title} · {plan.author} · ID {args.nid}')
+            stage(
+                '范围',
+                f'{len(plan.volumes)}/{plan.all_volume_count} 卷 · '
+                f'{plan.total} 个条目 · {runtime.settings.workers} 并发',
+            )
+            stage('缓存', f'页面 {pages} 个 · 图片 {images} 张')
+
+    output, result = run_book(
+        runtime, args.nid, volumes=args.volumes, title=args.t,
+        author=args.a, file_format=args.format, pdf_font=args.pdf_font,
+        allow_partial=args.allow_partial, output=args.o,
+        on_plan=report_plan,
+    )
+    _report_failures(result.failures, args.allow_partial)
     summary = None
     if not args.quiet:
         chapters, missing, images = result.book.statistics()
         missing_note = f' · {missing} 章缺失' if missing else ''
         summary = f'{format_name} · {chapters} 章 · {images} 张插图{missing_note}'
-    _publish_and_report(
-        runtime, result.book, args, output, started, summary, progress,
+        stage('打包', summary)
+    stage(
+        '完成',
+        f'{output} · {display_size(output.stat().st_size)} · '
+        f'用时 {display_duration(time.monotonic() - started)}',
     )
 
 
@@ -245,6 +287,7 @@ def _report_failures(failures, allow_partial):
 COMMANDS = {
     'clear': command_clear,
     'list': command_list,
+    'gui': command_gui,
     'page': command_page,
     'chapter': command_chapter,
     'book': command_book,
