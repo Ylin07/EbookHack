@@ -90,8 +90,10 @@ python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f txt
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
 
-# 搜索框：粘贴小说页面 URL，自动识别站点并下载（TUI）
-python linovel.py search
+# 统一主界面（搜索 + 设置两个页签，Textual）
+python linovel.py search     # 打开主界面（默认搜索页签）
+python linovel.py config     # 打开主界面（默认设置页签）
+# 搜索页签：粘贴小说页面 URL，自动识别站点/书名后下载
 # 支持书籍页/目录页/章节页，如：
 #   https://www.wenku8.net/book/13.htm
 #   https://www.wenku8.net/novel/2/13/index.htm
@@ -241,13 +243,14 @@ python linovel.py book 204 -d 0.05 --image-delay 0.02  # 高级：精确覆盖�
 ### 交互式配置 TUI
 
 ```bash
-python linovel.py config            # 全屏 TUI：Tab 切换焦点，↑↓ 选择，Enter 确认
+python linovel.py config            # 打开主界面（默认设置页签）
 python linovel.py config --show     # 只显示配置文件内容与生效配置
 python linovel.py config --reset    # 删除 config.json，恢复全部默认
 ```
 
-`config` 使用 [Textual](https://textual.textualize.io/) 全屏界面：
-来源/格式/速率下拉选择、并发数字输入、保存与取消按钮、状态反馈。
+`config`（无参数时）与 `search` 共享同一个 [Textual](https://textual.textualize.io/)
+主界面：搜索页签粘贴 URL 识别书后下载，设置页签编辑 config.json
+（来源/格式/速率下拉、并发数字输入、保存退出）。
 保存前只写入与默认不同的键。无真实终端时自动降级为提示。
 
 ## 注意事项
@@ -287,8 +290,7 @@ EbookHack/
 │   ├── commands.py            # book/chapter/page/clear/config 命令编排
 │   ├── config.py              # 单次运行的不可变下载配置
 │   ├── config_ui.py           # config.json 查看与重置（config --show/--reset）
-│   ├── config_tui.py          # config.json 全屏 TUI（Textual）
-│   ├── search_tui.py          # 搜索框：粘贴 URL 识别站点并下载（Textual）
+│   ├── home_tui.py            # 统一主界面：搜索 + 设置页签（Textual）
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖

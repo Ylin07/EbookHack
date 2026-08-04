@@ -444,9 +444,9 @@ def command_config(runtime, args):
                 '或直接编辑 config.json',
             )
             return
-        from .config_tui import run_config_tui
+        from .home_tui import run_home
 
-        run_config_tui(config_path)
+        run_home('config', config_path=config_path)
 
 
 COMMANDS = {

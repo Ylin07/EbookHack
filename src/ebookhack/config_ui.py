@@ -1,7 +1,7 @@
 """View and reset helpers for the optional ``config.json`` file.
 
-交互式修改由 ``config_tui.py``（Textual 全屏界面）负责；本模块只提供
-``config --show`` 与 ``config --reset`` 的非交互功能。
+交互式修改由 ``home_tui.py``（Textual 统一主界面）的设置页签负责；
+本模块只提供 ``config --show`` 与 ``config --reset`` 的非交互功能。
 """
 
 import json

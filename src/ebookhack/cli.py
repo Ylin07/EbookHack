@@ -303,12 +303,12 @@ def _main_search(args, config):
     if not sys.stdin.isatty():
         stage('提示', '搜索需要真实终端；也可直接使用 book <ID> -s <站点>')
         return 0
-    from .search_tui import prompt_book_url
+    from .home_tui import run_home
 
-    result = prompt_book_url()
-    if result is None:
+    result = run_home('search')
+    if result is None or result[0] != 'search':
         return 0
-    source, book_id = result
+    _, source, book_id = result
     settings = DownloadSettings().with_cli_overrides(
         source=source,
         workers=config.get('workers'),
