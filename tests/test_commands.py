@@ -1,9 +1,9 @@
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,78 +14,73 @@ from ebookhack.commands import (  # noqa: E402
     command_book,
     command_clear,
     command_list,
-    run_book,
 )
 from ebookhack.config import DownloadSettings  # noqa: E402
 from ebookhack.core.cache import CacheStore  # noqa: E402
 from ebookhack.errors import DownloadError  # noqa: E402
-from ebookhack.models import (  # noqa: E402
-    Book,
-    BookPlan,
-    Catalog,
-    Chapter,
-    DownloadFailure,
-    DownloadResult,
-    Volume,
-)
+from ebookhack.runtime import ApplicationRuntime  # noqa: E402
 
 
-class FakeDownloads:
-    def prepare_book(
-        self, novel_id, volume_indices=None, title=None, author=None,
-        catalog=None,
-    ):
-        book_title = title or (
-            '测试书' if str(novel_id) == '5027' else f'测试书{novel_id}'
+def complete_html(html):
+    """Pad a fixture past the cache completeness threshold."""
+    return f'{html}\n<!-- {"x" * 1100} -->'
+
+
+def seed_cached_book(
+    root, novel_id, title, author='作者', *, missing_chapter=None,
+):
+    """Create realistic cached site pages without replacing app services."""
+    store = CacheStore(root)
+    store.ensure_book(novel_id)
+    catalog = ''.join((
+        f'<h2><a href="/novel/{novel_id}/vol_1.html">卷一</a></h2>',
+        f'<li><a href="/novel/{novel_id}/11.html">第一章</a></li>',
+        f'<h2><a href="/novel/{novel_id}/vol_2.html">卷二</a></h2>',
+        f'<li><a href="/novel/{novel_id}/21.html">第二章</a></li>',
+    ))
+    store.catalog_path(novel_id).write_text(
+        complete_html(catalog), encoding='utf-8',
+    )
+    chapters = (
+        ('11', '第一卷正文'),
+        ('21', '第二卷正文'),
+    )
+    for chapter_id, body in chapters:
+        if chapter_id == missing_chapter:
+            continue
+        page = (
+            '<script>var ReadParams={'
+            f"articlename:'{title}',author:'{author}'"
+            '};</script>'
+            '<div id="TextContent" class="TextContent">'
+            f'<p>{body}第一段</p><p>{body}第二段</p>'
+            '</div></div>'
         )
-        return BookPlan(
-            novel_id, book_title, author or '作者',
-            [Volume('卷一', [Chapter.text_chapter('1', '第一章', '正文')])],
-            all_volume_count=2,
-        )
-
-    def download_book(self, plan, progress, allow_partial=False):
-        progress.item_done()
-        return DownloadResult(
-            Book(plan.id, plan.title, plan.author, plan.volumes), [],
+        store.chapter_page_path(novel_id, chapter_id, 1).write_text(
+            complete_html(page), encoding='utf-8',
         )
 
 
-class FakeSite:
-    def catalog(self, novel_id):
-        return Catalog(
-            [Volume('卷一', [Chapter.text_chapter('1', '第一章', '正文')])],
-        )
+def seed_invalid_catalog(root, novel_id):
+    store = CacheStore(root)
+    store.ensure_book(novel_id)
+    store.catalog_path(novel_id).write_text(
+        complete_html('<html><body>站点结构已变更</body></html>'),
+        encoding='utf-8',
+    )
 
 
-class FakeCache:
-    def __init__(self, root):
-        self.root = Path(root)
-        self.books = []
+def forbid_network(runtime, status=None):
+    calls = []
 
-    def statistics(self, novel_id):
-        return (1, 1)
+    def fetch(url, path, *args, **kwargs):
+        calls.append((url, path))
+        if status is None:
+            raise AssertionError(f'测试不应访问网络: {url}')
+        return status
 
-    def output_path(self, name):
-        path = self.root / 'output' / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        return path
-
-    def image_dir(self, novel_id):
-        return self.root / 'images'
-
-    def list_books(self):
-        return self.books
-
-    def clear_book(self, novel_id):
-        return 0
-
-
-class FakePublisher:
-    def publish(self, book, output_path, image_dir, on_progress=None):
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text('fake', encoding='utf-8')
-        return output_path
+    runtime.fetcher.fetch = fetch
+    return calls
 
 
 class CommandClearTests(unittest.TestCase):
@@ -161,145 +156,129 @@ class CommandClearTests(unittest.TestCase):
 
 
 class CommandBookTests(unittest.TestCase):
-    def make_runtime(self, root):
-        return SimpleNamespace(
-            settings=DownloadSettings(),
-            cache=FakeCache(root),
-            site=FakeSite(),
-            downloads=FakeDownloads(),
-            fetcher=SimpleNamespace(on_status=None),
-            publisher_for=lambda fmt, font: FakePublisher(),
-        )
-
-    def test_command_book_publishes_html_into_its_folder(self):
+    def test_command_book_exports_real_txt_html_and_epub(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = build_parser().parse_args(['book', '5027', '-f', 'html'])
-            command_book(self.make_runtime(Path(temporary)), args)
+            root = Path(temporary)
+            seed_cached_book(root, '5027', '测试书')
+            with ApplicationRuntime.create(paths=root) as runtime:
+                calls = forbid_network(runtime)
+                for file_format in ('txt', 'html', 'epub'):
+                    args = build_parser().parse_args([
+                        'book', '5027', '-f', file_format, '--quiet',
+                    ])
+                    command_book(runtime, args)
 
-            output = (
-                Path(temporary) / 'output' / '测试书' / '测试书.html'
+            text = (root / 'output' / '测试书.txt').read_text(
+                encoding='utf-8',
             )
-            self.assertTrue(output.is_file())
-            self.assertEqual(output.read_text(encoding='utf-8'), 'fake')
+            self.assertIn('《测试书》', text)
+            self.assertIn('作者：作者', text)
+            self.assertIn('第二卷正文第二段', text)
 
-    def test_command_book_publishes_epub_flat(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            args = build_parser().parse_args(['book', '5027'])
-            command_book(self.make_runtime(Path(temporary)), args)
+            html = (
+                root / 'output' / '测试书' / '测试书.html'
+            ).read_text(encoding='utf-8')
+            self.assertTrue(html.startswith('<!DOCTYPE html>'))
+            self.assertIn('<h1>测试书</h1>', html)
+            self.assertIn('<p>第一卷正文第一段</p>', html)
 
-            output = Path(temporary) / 'output' / '测试书.epub'
-            self.assertTrue(output.is_file())
+            epub_path = root / 'output' / '测试书.epub'
+            with zipfile.ZipFile(epub_path) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(
+                    archive.read('mimetype'), b'application/epub+zip',
+                )
+                chapter = archive.read('OEBPS/chap_21.xhtml').decode('utf-8')
+                self.assertIn('第二卷正文第二段', chapter)
+            self.assertEqual(calls, [])
 
     def test_command_list_accepts_empty_library(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = build_parser().parse_args(['list'])
-            command_list(self.make_runtime(Path(temporary)), args)
+            runtime = SimpleNamespace(cache=CacheStore(temporary))
 
-    def test_command_book_with_custom_output_path(self):
+            command_list(runtime, args)
+
+    def test_command_book_honors_custom_output_path(self):
         with tempfile.TemporaryDirectory() as temporary:
-            temporary = Path(temporary)
-            target = temporary / 'custom' / 'book.html'
+            root = Path(temporary)
+            seed_cached_book(root, '5027', '测试书')
+            target = root / 'custom' / 'book.html'
             args = build_parser().parse_args(
                 ['book', '5027', '-f', 'html', '-o', str(target)],
             )
-            command_book(self.make_runtime(temporary), args)
+            with ApplicationRuntime.create(paths=root) as runtime:
+                forbid_network(runtime)
+                command_book(runtime, args)
 
             self.assertTrue(target.is_file())
+            self.assertIn('第一卷正文', target.read_text(encoding='utf-8'))
 
-    def test_command_book_all_publishes_every_cached_book_as_html(self):
+    def test_command_book_all_exports_every_cached_book_as_txt(self):
         with tempfile.TemporaryDirectory() as temporary:
-            runtime = self.make_runtime(Path(temporary))
-            runtime.cache.books = [
-                ('7', '缓存书七', 3, 2),
-                ('9', '缓存书九', 5, 4),
-            ]
-            args = build_parser().parse_args(['book', 'all', '-f', 'html'])
+            root = Path(temporary)
+            seed_cached_book(root, '7', '测试书七')
+            seed_cached_book(root, '9', '测试书九')
+            args = build_parser().parse_args([
+                'book', 'all', '-f', 'txt', '--quiet',
+            ])
+            with ApplicationRuntime.create(paths=root) as runtime:
+                calls = forbid_network(runtime)
+                command_book(runtime, args)
 
-            command_book(runtime, args)
-
-            self.assertTrue(
-                (Path(temporary) / 'output/测试书7/测试书7.html').is_file(),
-            )
-            self.assertTrue(
-                (Path(temporary) / 'output/测试书9/测试书9.html').is_file(),
-            )
-
-    def test_command_book_all_publishes_every_cached_book_as_txt(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            runtime = self.make_runtime(Path(temporary))
-            runtime.cache.books = [
-                ('7', '缓存书七', 3, 2),
-                ('9', '缓存书九', 5, 4),
-            ]
-            args = build_parser().parse_args(['book', 'all', '-f', 'txt'])
-
-            command_book(runtime, args)
-
-            self.assertTrue(
-                (Path(temporary) / 'output/测试书7.txt').is_file(),
-            )
-            self.assertTrue(
-                (Path(temporary) / 'output/测试书9.txt').is_file(),
-            )
+            for title in ('测试书七', '测试书九'):
+                output = root / 'output' / f'{title}.txt'
+                self.assertIn(f'《{title}》', output.read_text(encoding='utf-8'))
+            self.assertEqual(calls, [])
 
     def test_command_book_all_rejects_single_book_options(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            runtime = self.make_runtime(Path(temporary))
-            args = build_parser().parse_args([
-                'book', 'all', '-f', 'html', '-o', 'combined.html',
-            ])
+        args = build_parser().parse_args([
+            'book', 'all', '-f', 'html', '-o', 'combined.html',
+        ])
 
-            with self.assertRaisesRegex(ValueError, 'book all'):
-                command_book(runtime, args)
+        with self.assertRaisesRegex(ValueError, 'book all'):
+            command_book(None, args)
 
     def test_command_book_all_continues_after_one_book_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
-            runtime = self.make_runtime(Path(temporary))
-            runtime.cache.books = [
-                ('7', '失败书', 1, 0),
-                ('9', '成功书', 1, 0),
-            ]
-            prepare_book = runtime.downloads.prepare_book
+            root = Path(temporary)
+            seed_invalid_catalog(root, '7')
+            seed_cached_book(root, '9', '成功书')
+            args = build_parser().parse_args([
+                'book', 'all', '-f', 'txt', '--quiet',
+            ])
+            with ApplicationRuntime.create(paths=root) as runtime:
+                calls = forbid_network(runtime)
+                with self.assertRaisesRegex(
+                    DownloadError, '成功 1 本，失败 1 本',
+                ):
+                    command_book(runtime, args)
 
-            def prepare(novel_id, *args, **kwargs):
-                if novel_id == '7':
-                    raise DownloadError('模拟失败')
-                return prepare_book(novel_id, *args, **kwargs)
-
-            runtime.downloads.prepare_book = prepare
-            args = build_parser().parse_args(['book', 'all', '-f', 'html'])
-
-            with self.assertRaisesRegex(DownloadError, '成功 1 本，失败 1 本'):
-                command_book(runtime, args)
-
-            self.assertTrue(
-                (Path(temporary) / 'output/测试书9/测试书9.html').is_file(),
+            self.assertIn(
+                '第二卷正文',
+                (root / 'output' / '成功书.txt').read_text(encoding='utf-8'),
             )
+            self.assertEqual(calls, [])
 
     def test_download_failure_does_not_publish_without_allow_partial(self):
         with tempfile.TemporaryDirectory() as temporary:
-            runtime = self.make_runtime(Path(temporary))
-            runtime.downloads.download_book = lambda plan, progress, **kwargs: (
-                DownloadResult(
-                    Book(plan.id, plan.title, plan.author, plan.volumes),
-                    [DownloadFailure('卷一', '第一章', '模拟失败')],
-                )
+            root = Path(temporary)
+            seed_cached_book(
+                root, '5027', '测试书', missing_chapter='21',
             )
-            publisher = Mock()
-            runtime.publisher_for = lambda fmt, font: publisher
+            args = build_parser().parse_args([
+                'book', '5027', '-f', 'txt', '--quiet',
+            ])
+            settings = DownloadSettings(attempts=1)
+            with ApplicationRuntime.create(
+                settings=settings, paths=root,
+            ) as runtime:
+                calls = forbid_network(runtime, status='404')
+                with self.assertRaises(DownloadError):
+                    command_book(runtime, args)
 
-            with self.assertRaises(DownloadError):
-                run_book(runtime, '5027', quiet=True)
-
-            publisher.publish.assert_not_called()
-
-    def test_quiet_is_passed_to_book_progress(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            args = build_parser().parse_args(['book', '5027', '--quiet'])
-            with patch('ebookhack.commands.ProgressUI') as progress:
-                command_book(self.make_runtime(Path(temporary)), args)
-
-            progress.assert_called_once_with(1, quiet=True)
+            self.assertEqual(len(calls), 1)
+            self.assertFalse((root / 'output' / '测试书.txt').exists())
 
 
 if __name__ == '__main__':
