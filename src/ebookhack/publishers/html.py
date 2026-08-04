@@ -1,5 +1,6 @@
 """Self-contained HTML publication for browser reading."""
 
+import re
 import shutil
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -56,8 +57,13 @@ STYLESHEET = THEME_STYLESHEET + (
     'padding:1.25em 0;z-index:20;font-family:var(--font-ui);'
     'scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain}'
     'aside.toc::-webkit-scrollbar{display:none;width:0;height:0}'
-    '.toc-heading{padding:0 1.25em 1em;font-size:.82em;color:var(--muted);'
-    'letter-spacing:.08em}'
+    '.toc-header{display:flex;align-items:center;justify-content:space-between;'
+    'gap:.75em;padding:0 1.25em .75em}'
+    '.toc-heading{font-size:.82em;color:var(--muted);letter-spacing:.08em}'
+    '.toc-fold-all{min-height:2.75rem;border:0;background:transparent;'
+    'color:var(--muted);padding:.4em 0 .4em .6em;cursor:pointer;font-size:.82em;'
+    'white-space:nowrap}'
+    '.toc-fold-all:hover{color:var(--text)}'
     'aside.toc ul,aside.toc ol{list-style:none;margin:0;padding:0}'
     '.volume-toggle{position:relative;width:100%;min-height:2.75em;'
     'border:0;background:transparent;color:var(--text);text-align:left;'
@@ -228,6 +234,7 @@ class HtmlPublisher:
             'var root=document.documentElement;'
             'var toc=document.getElementById("toc");'
             'var tocButton=document.getElementById("toc-toggle");'
+            'var foldAllButton=document.getElementById("toc-fold-all");'
             'var themeButton=document.getElementById("theme-toggle");'
             'var content=document.querySelector(".content");'
             'var resizer=document.getElementById("toc-resizer");'
@@ -263,10 +270,29 @@ class HtmlPublisher:
             'document.body.classList.remove("resizing-toc");'
             'if(resizer.hasPointerCapture(event.pointerId))'
             'resizer.releasePointerCapture(event.pointerId);}'
+            'function setVolumeCollapsed(item,collapsed){'
+            'item.classList.toggle("collapsed",collapsed);'
+            'item.querySelector(".volume-toggle").setAttribute('
+            '"aria-expanded",String(!collapsed));}'
+            'function updateFoldAll(){'
+            'var items=Array.from(document.querySelectorAll(".volume"));'
+            'var allCollapsed=items.every(function(item){'
+            'return item.classList.contains("collapsed");});'
+            'var allExpanded=items.every(function(item){'
+            'return !item.classList.contains("collapsed");});'
+            'var label=allCollapsed?"展开全部":"收起全部";'
+            'foldAllButton.textContent=label;foldAllButton.setAttribute("aria-label",label);'
+            'foldAllButton.setAttribute("aria-expanded",String(allExpanded));}'
             'document.querySelectorAll(".volume-toggle").forEach(function(button){'
             'button.addEventListener("click",function(){'
-            'var item=button.parentElement;var collapsed=item.classList.toggle("collapsed");'
-            'button.setAttribute("aria-expanded",String(!collapsed));});});'
+            'var item=button.parentElement;setVolumeCollapsed('
+            'item,!item.classList.contains("collapsed"));updateFoldAll();});});'
+            'foldAllButton.addEventListener("click",function(){'
+            'var items=Array.from(document.querySelectorAll(".volume"));'
+            'var collapse=!items.every(function(item){'
+            'return item.classList.contains("collapsed");});'
+            'items.forEach(function(item){setVolumeCollapsed(item,collapse);});'
+            'updateFoldAll();});'
             'document.querySelectorAll(".toc a").forEach(function(link){'
             'link.addEventListener("click",function(){setToc(false);});});'
             'tocButton.addEventListener("click",function(){setToc(!toc.classList.contains("open"));});'
@@ -293,6 +319,7 @@ class HtmlPublisher:
             'document.addEventListener("keydown",function(event){if(event.key==="Escape")setToc(false);});'
             'window.addEventListener("resize",function(){applyTocWidth(tocWidth,false);});'
             'applyTocWidth(tocWidth,false);'
+            'updateFoldAll();'
             'setTheme(root.classList.contains("dark"));'
             '})();'
             '</script>'
@@ -318,7 +345,9 @@ class HtmlPublisher:
             '<button id="toc-toggle" type="button" aria-controls="toc" '
             'aria-expanded="false">目录</button>'
             '<aside class="toc" id="toc" aria-label="书籍目录">'
-            '<div class="toc-heading">目录</div><ul>'
+            '<div class="toc-header"><div class="toc-heading">目录</div>'
+            '<button class="toc-fold-all" id="toc-fold-all" type="button" '
+            'aria-expanded="true">收起全部</button></div><ul>'
             f'{"".join(sidebar)}</ul></aside>'
             '<div class="toc-resizer" id="toc-resizer" role="separator" '
             'aria-label="调整目录宽度" aria-orientation="vertical" tabindex="0" '
@@ -347,10 +376,17 @@ class HtmlPublisher:
             block = block.strip()
             if not block:
                 continue
-            if block.startswith('[[IMG:') and block.endswith(']]'):
-                blocks.append(image(block[6:-2]))
-            elif block == '◆':
+            if block == '◆':
                 blocks.append('<p class="scene">◆</p>')
-            else:
-                blocks.append(f'<p>{escape(block)}</p>')
+                continue
+            position = 0
+            for marker in re.finditer(r'\[\[IMG:([^\]]+)\]\]', block):
+                text = block[position:marker.start()].strip()
+                if text:
+                    blocks.append(f'<p>{escape(text)}</p>')
+                blocks.append(image(marker.group(1)))
+                position = marker.end()
+            text = block[position:].strip()
+            if text:
+                blocks.append(f'<p>{escape(text)}</p>')
         return ''.join(blocks)

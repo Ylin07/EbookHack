@@ -246,7 +246,7 @@ class HtmlTests(unittest.TestCase):
                 '7', '测试书', '作者',
                 [Volume('卷一', [
                     Chapter.text_chapter(
-                        '1', '第一章', '第一段\n[[IMG:inline.jpg]]\n第二段',
+                        '1', '第一章', '第一段[[IMG:inline.jpg]]第二段',
                     ),
                     Chapter.missing('missing_1', '第二章', '站点当前不可下载。'),
                 ])],
@@ -263,11 +263,19 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('本章节缺失', content)
             self.assertIn('站点当前不可下载。', content)
             self.assertIn('<img src="images/inline.jpg"', content)
+            self.assertIn(
+                '<p>第一段</p><img src="images/inline.jpg"', content,
+            )
+            self.assertIn('loading="lazy"/><p>第二段</p>', content)
+            self.assertNotIn('[[IMG:', content)
             self.assertTrue((temporary / 'images' / 'inline.jpg').exists())
             self.assertIn('<style>', content)
             # 侧边栏目录：可折叠卷 + 固定面板 + 移动端开关
             self.assertIn('class="toc"', content)
             self.assertIn('class="volume-toggle"', content)
+            self.assertIn('id="toc-fold-all"', content)
+            self.assertIn('>收起全部</button>', content)
+            self.assertIn('function updateFoldAll()', content)
             self.assertIn('aria-expanded="true"', content)
             self.assertIn('id="toc-toggle"', content)
             self.assertIn('id="toc-resizer"', content)
