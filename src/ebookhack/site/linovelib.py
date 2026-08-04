@@ -210,6 +210,14 @@ class LinovelibClient:
     def parse_illustration_urls(self, html):
         return illustration_urls(html)
 
+    def parse_page_url(self, url):
+        match = re.search(r'/novel/(\d+)/(\d+)_(\d+)\.html', url)
+        if not match:
+            raise ValueError(
+                'URL 格式不对，应为 .../novel/<ID>/<章节ID>_<页码>.html',
+            )
+        return f'linovelib_{match.group(1)}', match.group(2), int(match.group(3))
+
     def iter_chapter_pages(self, novel_id, chapter_id):
         """Yield ``(page_number, html)`` for each page of one chapter in order."""
         page = 1

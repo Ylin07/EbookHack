@@ -10,6 +10,7 @@ SOURCE = ROOT / 'src' / 'ebookhack'
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.runtime import ApplicationRuntime  # noqa: E402
+from ebookhack.site import SITES  # noqa: E402
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -29,6 +30,13 @@ class ArchitectureTests(unittest.TestCase):
                 runtime_a.close()
                 runtime_b.close()
 
+    def test_site_registry_entries_are_symmetric(self):
+        self.assertEqual(set(SITES), {'linovelib', 'wenku8'})
+        for source, entry in SITES.items():
+            self.assertTrue(callable(entry['client']), source)
+            self.assertTrue(entry['base_url'].startswith('https://'), source)
+            self.assertTrue(entry['domains'], source)
+
     def test_domain_and_site_layers_do_not_import_cli_or_runtime(self):
         forbidden = {'cli', 'commands', 'runtime', 'ui'}
         checked = [
@@ -36,6 +44,8 @@ class ArchitectureTests(unittest.TestCase):
             SOURCE / 'config.py',
             SOURCE / 'errors.py',
             SOURCE / 'site' / 'linovelib.py',
+            SOURCE / 'site' / 'wenku8.py',
+            SOURCE / 'site' / 'protocols.py',
         ]
         for path in checked:
             tree = ast.parse(path.read_text(encoding='utf-8'))

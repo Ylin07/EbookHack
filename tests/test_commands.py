@@ -31,14 +31,15 @@ def seed_cached_book(
 ):
     """Create realistic cached site pages without replacing app services."""
     store = CacheStore(root)
-    store.ensure_book(novel_id)
+    cache_id = f'linovelib_{novel_id}'
+    store.ensure_book(cache_id)
     catalog = ''.join((
         f'<h2><a href="/novel/{novel_id}/vol_1.html">卷一</a></h2>',
         f'<li><a href="/novel/{novel_id}/11.html">第一章</a></li>',
         f'<h2><a href="/novel/{novel_id}/vol_2.html">卷二</a></h2>',
         f'<li><a href="/novel/{novel_id}/21.html">第二章</a></li>',
     ))
-    store.catalog_path(novel_id).write_text(
+    store.catalog_path(cache_id).write_text(
         complete_html(catalog), encoding='utf-8',
     )
     chapters = (
@@ -56,15 +57,15 @@ def seed_cached_book(
             f'<p>{body}第一段</p><p>{body}第二段</p>'
             '</div></div>'
         )
-        store.chapter_page_path(novel_id, chapter_id, 1).write_text(
+        store.chapter_page_path(cache_id, chapter_id, 1).write_text(
             complete_html(page), encoding='utf-8',
         )
 
 
 def seed_invalid_catalog(root, novel_id):
     store = CacheStore(root)
-    store.ensure_book(novel_id)
-    store.catalog_path(novel_id).write_text(
+    store.ensure_book(f'linovelib_{novel_id}')
+    store.catalog_path(f'linovelib_{novel_id}').write_text(
         complete_html('<html><body>站点结构已变更</body></html>'),
         encoding='utf-8',
     )

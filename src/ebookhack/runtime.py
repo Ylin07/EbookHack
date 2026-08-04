@@ -13,7 +13,8 @@ from .publishers.pdf import PdfPublisher
 from .publishers.txt import TxtPublisher
 from .services.assets import AssetDownloader
 from .services.downloader import DownloadService
-from .site.linovelib import LinovelibClient
+from .site import SITES
+from .site.protocols import SiteClient
 
 
 @dataclass
@@ -24,7 +25,7 @@ class ApplicationRuntime:
     cache: CacheStore
     control: DownloadControl
     fetcher: HttpFetcher
-    site: LinovelibClient
+    site: SiteClient
     assets: AssetDownloader
     downloads: DownloadService
     epub_publisher: EpubPublisher
@@ -44,7 +45,9 @@ class ApplicationRuntime:
             attempts=settings.attempts,
             checkpoint=control.checkpoint,
         )
-        site = LinovelibClient(settings, cache, fetcher, control)
+        site = SITES[settings.source]['client'](
+            settings, cache, fetcher, control,
+        )
         assets = AssetDownloader(settings, cache, fetcher, control)
         downloads = DownloadService(
             settings, cache, site, control, assets,

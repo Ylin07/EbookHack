@@ -5,7 +5,8 @@ import time
 from pathlib import Path
 
 from .bookshelf import generate_bookshelf, scan_books
-from .core.cache import safe_filename
+from .config import DEFAULT_SOURCE
+from .core.cache import safe_filename, valid_novel_id
 from .core.ui import ProgressUI, detail, stage
 from .errors import DownloadError, EbookHackError
 
@@ -44,6 +45,11 @@ def parse_volume_range(expression, maximum):
             )
         selected.update(range(start, end + 1))
     return selected
+
+
+def internal_novel_id(novel_id, source):
+    """Convert a user-supplied id into the source-scoped cache identifier."""
+    return f'{source or DEFAULT_SOURCE}_{novel_id}'
 
 
 def book_output_name(
@@ -90,12 +96,12 @@ def _publish(
 
 
 def _publish_and_report(
-    runtime, book, args, output_path, started, summary,
+    runtime, book, novel_id, args, output_path, started, summary,
 ):
     if not args.quiet and summary:
         stage('打包', summary)
     output = _publish(
-        runtime, book, output_path, runtime.cache.image_dir(args.nid),
+        runtime, book, output_path, runtime.cache.image_dir(novel_id),
         args.format, args.pdf_font, args.quiet,
     )
     stage(
@@ -112,8 +118,8 @@ def command_clear(runtime, args):
         detail('用法：clear <小说ID>；全量清理使用 clear all --yes')
         return
 
-    novel_ids = [target for target in targets if target.isdigit()]
-    kinds = [target for target in targets if not target.isdigit()]
+    novel_ids = [target for target in targets if valid_novel_id(target)]
+    kinds = [target for target in targets if not valid_novel_id(target)]
     if novel_ids and kinds:
         raise ValueError('小说 ID 不能与 pages、images 或 all 混合清理')
 
@@ -176,10 +182,11 @@ def command_page(runtime, args):
 
 def command_chapter(runtime, args):
     started = time.monotonic()
+    novel_id = internal_novel_id(args.nid, args.source)
     title = args.t or f'第{args.cid}章'
     format_name = args.format.upper()
     if not args.quiet:
-        pages, images = runtime.cache.statistics(args.nid)
+        pages, images = runtime.cache.statistics(novel_id)
         stage('书籍', f'{title} · 小说 ID {args.nid} · 章节 {args.cid}')
         stage('范围', '单章')
         stage('缓存', f'页面 {pages} 个 · 图片 {images} 张')
@@ -188,7 +195,7 @@ def command_chapter(runtime, args):
     runtime.fetcher.on_status = progress.activity
     try:
         book = runtime.downloads.download_chapter(
-            args.nid, args.cid, title, progress,
+            novel_id, args.cid, title, progress,
         )
     except DownloadError as exc:
         progress.mark_failed()
@@ -206,7 +213,7 @@ def command_chapter(runtime, args):
     if not args.quiet:
         _, _, image_count = book.statistics()
         summary = f'{format_name} · 1 章 · {image_count} 张插图'
-    _publish_and_report(runtime, book, args, output, started, summary)
+    _publish_and_report(runtime, book, novel_id, args, output, started, summary)
 
 
 def run_book(
@@ -267,7 +274,9 @@ def run_book(
 def command_book(runtime, args):
     if args.nid == 'all':
         return _command_all_books(runtime, args)
-    return _command_single_book(runtime, args, args.nid)
+    return _command_single_book(
+        runtime, args, internal_novel_id(args.nid, args.source),
+    )
 
 
 def _command_all_books(runtime, args):
@@ -286,6 +295,8 @@ def _command_all_books(runtime, args):
         )
 
     books = runtime.cache.list_books()
+    prefix = f'{(args.source or DEFAULT_SOURCE)}_'
+    books = [book for book in books if book[0].startswith(prefix)]
     if not books:
         stage('书库', '没有已缓存的书；请先用 book <小说ID> 建立缓存')
         return

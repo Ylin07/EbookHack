@@ -37,6 +37,15 @@ def safe_filename(name, fallback='untitled'):
     return value
 
 
+def valid_novel_id(value):
+    """Accept plain digit ids (linovelib) or ``<source>_<digits>`` (wenku8)."""
+    value = str(value)
+    if value.isdigit():
+        return True
+    source, sep, book_id = value.partition('_')
+    return bool(sep and source and book_id.isdigit())
+
+
 def image_cache_name(url):
     """Generate a stable collision-resistant name for an image URL."""
     path = urlsplit(url).path
@@ -57,7 +66,23 @@ class CacheStore:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self._named = {}
+        self._migrate_legacy_dirs()
         self._scan_named_dirs()
+
+    def _migrate_legacy_dirs(self):
+        """Rename pre-prefix cache dirs (``204-书名``) to ``linovelib_204-书名``."""
+        for base in (self.pages, self.images):
+            if not base.is_dir():
+                continue
+            for child in base.iterdir():
+                if not child.is_dir() or child.is_symlink():
+                    continue
+                novel_id, sep, _ = child.name.partition('-')
+                if not novel_id.isdigit():
+                    continue
+                target = base / f'linovelib_{child.name}'
+                if not target.exists():
+                    child.rename(target)
 
     @classmethod
     def from_cwd(cls):
@@ -96,7 +121,7 @@ class CacheStore:
                 if not child.is_dir():
                     continue
                 novel_id, sep, title = child.name.partition('-')
-                if sep and novel_id.isdigit() and title:
+                if sep and valid_novel_id(novel_id) and title:
                     self._named.setdefault(novel_id, {})[base.name] = child.name
 
     def _resolve(self, base, novel_id):
@@ -110,8 +135,8 @@ class CacheStore:
         return path.is_file() and path.stat().st_size > min_size
 
     @staticmethod
-    def read_text(path):
-        return Path(path).read_text(encoding='utf-8')
+    def read_text(path, encoding='utf-8'):
+        return Path(path).read_text(encoding=encoding)
 
     @staticmethod
     def invalidate(path):
@@ -228,7 +253,7 @@ class CacheStore:
                 if not child.is_dir():
                     continue
                 novel_id, sep, title = child.name.partition('-')
-                if not novel_id.isdigit():
+                if not valid_novel_id(novel_id):
                     continue
                 entry = books.setdefault(
                     novel_id, [title if sep else novel_id, 0, 0],
@@ -252,7 +277,7 @@ class CacheStore:
     def clear_book(self, novel_id, dry_run=False):
         """Remove all cache directories (bare id or named) for one novel."""
         novel_id = str(novel_id)
-        if not novel_id.isdigit() or int(novel_id) <= 0:
+        if not valid_novel_id(novel_id) or int(novel_id.split('_', 1)[-1]) <= 0:
             raise ValueError(f'无效的小说 ID: {novel_id}')
         targets = []
         prefix = f'{novel_id}-'

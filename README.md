@@ -1,7 +1,12 @@
-# linovel 哔哩轻小说下载工具
+# linovel 轻小说下载工具
 
-从 linovelib.com 下载小说章节/整本，生成 TXT、EPUB、PDF 或 HTML。
+从 linovelib.com 与 wenku8.net 下载小说章节/整本，生成 TXT、EPUB、PDF 或 HTML。
 下载期间支持键盘暂停、继续和安全退出。
+
+两个来源的缓存统一以 `<来源>_<书籍ID>` 命名（如 `linovelib_204`、
+`wenku8_2253`），相同数字 ID 的书籍不会互相覆盖；`clear`/`list`/`book all`
+均按此命名区分来源。`page` 命令按 URL 域名自动识别来源，无需显式指定。
+旧的无前缀缓存目录会在首次运行时自动迁移到 `linovelib_` 前缀。
 
 ## 安装
 
@@ -32,9 +37,11 @@ pip install -e .
 与书籍编号无关。
 
 - 从任意书籍或章节页面的地址栏中，取 `/novel/` 后面的第一段数字即可。
-- `python linovel.py list` 会显示本地已有缓存的书籍编号。
-- `book all` 不是书籍编号，只表示批量处理 `list` 中的全部缓存书籍。
-- 缓存目录以 `<书籍编号>-<书名>` 命名；同一本书重复运行会复用缓存。
+- `python linovel.py list` 会显示本地已有缓存的书籍编号（带来源前缀）。
+- `book all` 不是书籍编号，只表示批量处理 `list` 中的全部缓存书籍；
+  `book all -s wenku8` 只处理 wenku8 来源的缓存。
+- 缓存目录以 `<来源>_<书籍编号>-<书名>` 命名（如 `linovelib_204-落第骑士英雄谭`）；
+  同一本书重复运行会复用缓存。`book 204` 与 `book 204 -s wenku8` 使用不同缓存目录。
 
 ```bash
 # 整本下载（自动提取书名/作者，含插图）
@@ -82,6 +89,18 @@ python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f txt
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
 
+# ---- wenku8.net 来源（第二个站点，GBK 页面自动处理） ----
+# wenku8 书籍编号来自 https://www.wenku8.net/book/<ID>.htm 的 <ID>
+python linovel.py book 2253 -s wenku8                  # 整本 → epub
+python linovel.py book 2253 -s wenku8 -f txt           # 整本 → txt
+python linovel.py book 2253 -s wenku8 -v 1 -f txt      # 只导出第 1 卷
+python linovel.py book all -s wenku8 -f html           # 批量导出全部 wenku8 缓存
+python linovel.py chapter 2253 82449 -s wenku8 -t "序章" -f epub
+# page 命令按 URL 域名自动识别 wenku8
+python linovel.py page https://www.wenku8.net/novel/2/2253/82449.htm -o out.txt
+# wenku8 缓存以 wenku8_<ID> 命名，clear/list 直接使用该 ID
+python linovel.py clear wenku8_2253
+
 ```
 
 参数：`-t 书名/章节名`、`-a 作者`、`-o 输出文件`、`-v 卷范围`、
@@ -94,7 +113,9 @@ python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.t
 
 ```bash
 python linovel.py clear                       # 不删除，仅显示安全用法
-python linovel.py clear 204                   # 清理某一本书的缓存（按小说 ID）
+python linovel.py clear 204                   # 清理默认来源(linovelib)的书
+python linovel.py clear linovelib_204         # 同上（显式前缀写法）
+python linovel.py clear wenku8_204            # 清理 wenku8 来源的书
 python linovel.py clear pages --dry-run       # 预览全部页面缓存
 python linovel.py clear pages --yes           # 确认清理全部页面缓存
 python linovel.py clear images --yes          # 确认清理全部图片缓存
@@ -102,7 +123,8 @@ python linovel.py clear all --yes             # 确认清理全部缓存
 python linovel.py list               # 列出所有已缓存的书（ID/书名/页面/图片数）
 ```
 
-`clear` 只接受小说 ID、`pages`、`images` 或 `all`。全量清理必须显式提供
+`clear` 只接受小说 ID、`pages`、`images` 或 `all`；裸 ID 按默认来源
+（linovelib）处理，带前缀 ID（如 `wenku8_204`）按来源处理。全量清理必须显式提供
 `--yes`；使用 `--dry-run` 可先查看缓存组数、文件数和体积。删除范围始终限制在
 `cache/pages/` 与 `cache/images/`，不会操作 `output/` 或项目中的其他目录。
 
@@ -181,9 +203,10 @@ python linovel.py book 204 -d 0.5 --img-delay 0.2    # 保守（反爬敏感时�
 
 ## 缓存与断点续传
 
-`cache/pages/<小说ID>-<书名>/`（章节页 HTML）、`cache/images/<小说ID>-<书名>/`（图片）为
-隔离缓存目录，默认位于当前工作目录。书名在目录页/正文解析出后写入目录名（单卷下载时用卷名），
-书名未知前暂用 `cache/pages/<小说ID>/`，随后自动重命名；再次运行时自动复用已有命名目录。
+`cache/pages/<来源>_<小说ID>-<书名>/`（章节页 HTML）、
+`cache/images/<来源>_<小说ID>-<书名>/`（图片）为隔离缓存目录，默认位于当前工作目录。
+书名在目录页/正文解析出后写入目录名（单卷下载时用卷名），书名未知前暂用
+`cache/pages/<来源>_<小说ID>/`，随后自动重命名；再次运行时自动复用已有命名目录。
 图片文件名包含 URL 哈希，避免不同章节或小说相互覆盖。
 **中断后重新运行同一条命令即续传**，已下载的内容秒过。
 
@@ -195,6 +218,20 @@ python linovel.py book 204 -d 0.5 --img-delay 0.2    # 保守（反爬敏感时�
 4. 工具固定请求明文响应（`Accept-Encoding: identity`），规避站点异常压缩流
 5. 中文 Windows 下重定向输出默认 GBK，标题里的「・」等字符会崩——工具已内置 UTF-8 强制
 6. 内容版权归原作者与网站所有，本工具仅用于个人离线阅读
+
+## 多源架构
+
+两个来源在程序中完全对等，统一由 `site/__init__.py` 的 `SITES` 注册表管理：
+
+| 注册项 | 作用 |
+|---|---|
+| `client` | 站点适配器类（实现 `SiteClient` 接口） |
+| `base_url` | 请求根地址（`DownloadSettings.base_url` 自动推导） |
+| `domains` | `page` 命令按 URL 域名自动识别来源 |
+
+新增小说源的步骤：在 `site/` 下实现一个 `SiteClient` 适配器
+（参考 `site/wenku8.py`，约 200 行），在 `SITES` 注册一条记录即可；
+CLI、配置、运行时和缓存命名全部自动生效，不需要改动业务层。
 
 ## 项目结构
 
@@ -218,7 +255,10 @@ EbookHack/
 │   │   ├── network.py         # HTTP/1.1 连接池、限速、超时与重试
 │   │   └── ui.py              # Rich 终端主题、阶段信息与低密度进度
 │   ├── site/
-│   │   └── linovelib.py       # 站点 URL、HTML 解析与隐藏章节恢复
+│   │   ├── __init__.py        # SITES 注册表：客户端/base_url/域名识别
+│   │   ├── protocols.py       # 站点适配器接口（SiteClient）
+│   │   ├── linovelib.py       # linovelib URL、HTML 解析与隐藏章节恢复
+│   │   └── wenku8.py          # wenku8 URL、GBK 解析、单页章节与目录路径解析
 │   ├── services/
 │   │   ├── downloader.py      # 书籍下载流水线与章节并发
 │   │   └── assets.py          # 全书共享的图片下载池
@@ -232,7 +272,8 @@ EbookHack/
 └── tests/                     # 按站点/服务/发布器/基础设施分层测试
 ```
 
-运行时数据流为 `CLI → DownloadService → LinovelibClient → Book → Publisher`。
+运行时数据流为 `CLI → DownloadService → SiteClient → Book → Publisher`
+（`SiteClient` 由 `--source` 选定，如 `LinovelibClient` / `Wenku8Client`）。
 各命令通过 `ApplicationRuntime` 获得独立的配置、暂停控制器和 HTTP 客户端；导入模块不会
 创建连接池或修改全局并发数。站点解析、下载业务和各格式渲染之间只传递明确的数据模型。
 
@@ -247,7 +288,8 @@ python -m unittest discover -s tests -v
 | 模块/类型 | 作用 |
 |---|---|
 | `HttpFetcher` | HTTP/1.1 持久连接池、流式原子下载与分类重试 |
-| `LinovelibClient` | 目录、正文解析和顺序恢复隐藏章节 |
+| `LinovelibClient` | linovelib 目录、正文解析和顺序恢复隐藏章节 |
+| `Wenku8Client` | wenku8 目录路径解析、GBK 解码与单页章节下载 |
 | `DownloadService` | 章节分页、并发调度、完整性保护和结构化结果 |
 | `AssetDownloader` | 下载并复用正文插图和卷首插图缓存 |
 | `Book / Volume / Chapter` | 下载层与发布层之间的显式领域数据 |

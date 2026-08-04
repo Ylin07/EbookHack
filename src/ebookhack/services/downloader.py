@@ -271,12 +271,7 @@ class DownloadService:
         return results
 
     def download_page_text(self, url):
-        match = re.search(r'/novel/(\d+)/(\d+)_(\d+)\.html', url)
-        if not match:
-            raise ValueError(
-                'URL 格式不对，应为 .../novel/<ID>/<章节ID>_<页码>.html',
-            )
-        novel_id, chapter_id, page = match.groups()
+        novel_id, chapter_id, page = self.site.parse_page_url(url)
         self.cache.ensure_book(novel_id)
         html = self.site.cached_html(
             url,

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ebookhack"
 version = "0.6.0"
-description = "Download Linovelib novels as TXT, EPUB, PDF, or HTML"
+description = "Download novels from linovelib.com and wenku8.net as TXT, EPUB, PDF, or HTML"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.8"

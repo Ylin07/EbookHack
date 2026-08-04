@@ -1,16 +1,18 @@
 """Application configuration without import-time mutable state."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
+from .site import SITES
 
-DEFAULT_BASE_URL = 'https://www.linovelib.com'
+DEFAULT_SOURCE = 'linovelib'
 
 
 @dataclass(frozen=True)
 class DownloadSettings:
     """Network and concurrency settings for one command invocation."""
 
-    base_url: str = DEFAULT_BASE_URL
+    source: str = DEFAULT_SOURCE
+    base_url: str = field(default=None)  # 缺省按 source 从注册表推导
     # 保守默认：低频并行，减少触发站点反爬（403/429）退避。
     workers: int = 4
     image_workers: int = 6
@@ -19,10 +21,22 @@ class DownloadSettings:
     image_rate: float = 15.0  # 图片 CDN 宽容，间隔约 0.07 秒
     attempts: int = 3
 
-    def with_cli_overrides(self, *, workers=None, page_delay=None, image_delay=None):
-        return replace(
-            self,
-            workers=workers if workers is not None else self.workers,
-            page_rate=1.0 / page_delay if page_delay else self.page_rate,
-            image_rate=1.0 / image_delay if image_delay else self.image_rate,
-        )
+    def __post_init__(self):
+        if self.source not in SITES:
+            raise ValueError(f'不支持的站点来源: {self.source}')
+        if self.base_url is None:
+            object.__setattr__(self, 'base_url', SITES[self.source]['base_url'])
+
+    def with_cli_overrides(self, *, source=None, workers=None, page_delay=None,
+                           image_delay=None):
+        changes = {}
+        if source is not None:
+            changes['source'] = source
+            changes['base_url'] = SITES[source]['base_url']
+        if workers is not None:
+            changes['workers'] = workers
+        if page_delay:
+            changes['page_rate'] = 1.0 / page_delay
+        if image_delay:
+            changes['image_rate'] = 1.0 / image_delay
+        return replace(self, **changes)

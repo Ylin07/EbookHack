@@ -72,6 +72,17 @@ class CatalogTests(unittest.TestCase):
         hint = catalog.recoveries['missing_1']
         self.assertEqual((hint.previous_id, hint.previous_is_illustration), ('11', False))
 
+    def test_parse_page_url_returns_source_prefixed_id(self):
+        client = self.make_client()
+        self.assertEqual(
+            client.parse_page_url(
+                'https://www.linovelib.com/novel/204/22520_3.html',
+            ),
+            ('linovelib_204', '22520', 3),
+        )
+        with self.assertRaisesRegex(ValueError, 'URL 格式'):
+            client.parse_page_url('https://example.com/novel/204.html')
+
     def test_discovers_hidden_id_from_previous_chapter_last_page(self):
         pages = [
             '<script>nextpage="/novel/7/11_2.html"</script>',

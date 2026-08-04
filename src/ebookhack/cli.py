@@ -1,14 +1,16 @@
 """Argument parsing and lifecycle for the ``linovel`` command."""
 
 import argparse
+import re
 import sys
 
 from .commands import COMMANDS
-from .config import DownloadSettings
+from .config import DEFAULT_SOURCE, DownloadSettings
 from .core.control import DownloadCancelled, KeyboardController
 from .core.ui import stage
 from .errors import EbookHackError
 from .runtime import ApplicationRuntime
+from .site import SITES
 
 
 def positive_int(value):
@@ -31,23 +33,52 @@ def book_target(value):
 
 
 def clear_target(value):
-    """Accept one cache kind, ``all``, or a positive novel ID."""
+    """Accept one cache kind, ``all``, or a novel ID.
+
+    Bare digits map to the default source (``204`` -> ``linovelib_204``);
+    source-prefixed IDs (``wenku8_204``) pass through unchanged.
+    """
     target = value.lower()
     if target in {'pages', 'images', 'all'}:
         return target
+    if re.fullmatch(r'[a-z0-9]+_[1-9]\d*', target):
+        return target
     try:
-        return str(positive_int(value))
-    except (TypeError, ValueError, argparse.ArgumentTypeError) as exc:
-        raise argparse.ArgumentTypeError(
-            '只能是小说 ID、pages、images 或 all',
-        ) from exc
+        return f'{DEFAULT_SOURCE}_{positive_int(value)}'
+    except (TypeError, ValueError, argparse.ArgumentTypeError):
+        pass
+    raise argparse.ArgumentTypeError(
+        '只能是小说 ID、pages、images 或 all',
+    )
+
+
+SOURCE_CHOICES = tuple(SITES)
+
+
+def add_source_argument(parser):
+    parser.add_argument(
+        '-s', '--source', choices=SOURCE_CHOICES, default=None,
+        help='小说来源站点：' + ' | '.join(SOURCE_CHOICES) +
+             f'（默认 {DEFAULT_SOURCE}；page 命令按 URL 域名自动识别）',
+    )
+
+
+def detect_source_from_url(url):
+    """Return the source a raw page URL belongs to, or None if unknown."""
+    for source, entry in SITES.items():
+        if any(domain in url for domain in entry['domains']):
+            return source
+    return None
 
 
 def build_parser(defaults=None):
     defaults = defaults or DownloadSettings()
     parser = argparse.ArgumentParser(
-        prog='linovel', description='哔哩轻小说下载工具',
+        prog='linovel',
+        description='轻小说下载工具（支持 ' + '、'.join(SOURCE_CHOICES) + '）',
     )
+    source_parent = argparse.ArgumentParser(add_help=False)
+    add_source_argument(source_parent)
     commands = parser.add_subparsers(dest='cmd', required=True)
 
     clear = commands.add_parser(
@@ -68,7 +99,9 @@ def build_parser(defaults=None):
 
     commands.add_parser('list', help='列出已缓存的书')
 
-    page = commands.add_parser('page', help='单页 → TXT')
+    page = commands.add_parser(
+        'page', help='单页 → TXT', parents=[source_parent],
+    )
     page.add_argument('url')
     page.add_argument('-o', help='输出文件（缺省 output/out.txt）')
 
@@ -76,7 +109,9 @@ def build_parser(defaults=None):
         f'页面请求间隔秒 (默认 {1 / defaults.page_rate:.2f} '
         f'→ {defaults.page_rate:.0f}/秒)'
     )
-    chapter = commands.add_parser('chapter', help='单章 → TXT/EPUB/PDF/HTML')
+    chapter = commands.add_parser(
+        'chapter', help='单章 → TXT/EPUB/PDF/HTML', parents=[source_parent],
+    )
     chapter.add_argument('nid', type=positive_int)
     chapter.add_argument('cid', type=positive_int)
     chapter.add_argument('-o')
@@ -97,6 +132,7 @@ def build_parser(defaults=None):
 
     book = commands.add_parser(
         'book', help='整本/全部缓存书籍 → TXT/EPUB/PDF/HTML',
+        parents=[source_parent],
     )
     book.add_argument(
         'nid', type=book_target,
@@ -154,6 +190,7 @@ def build_parser(defaults=None):
 def settings_from_args(args, defaults=None):
     defaults = defaults or DownloadSettings()
     return defaults.with_cli_overrides(
+        source=getattr(args, 'source', None),
         workers=getattr(args, 'workers', None),
         page_delay=getattr(args, 'delay', None),
         image_delay=getattr(args, 'img_delay', None),
@@ -173,6 +210,8 @@ def main(argv=None):
     _configure_console_encoding()
     defaults = DownloadSettings()
     args = build_parser(defaults).parse_args(argv)
+    if args.cmd == 'page' and args.source is None:
+        args.source = detect_source_from_url(args.url)
     settings = settings_from_args(args, defaults)
 
     with ApplicationRuntime.create(settings) as runtime:

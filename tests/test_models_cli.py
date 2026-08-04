@@ -111,18 +111,43 @@ class StorageTests(unittest.TestCase):
     def test_existing_named_cache_dir_is_reused(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / 'cache/pages/7-已命名').mkdir(parents=True)
-            (root / 'cache/images/7-已命名').mkdir(parents=True)
+            (root / 'cache/pages/linovelib_7-已命名').mkdir(parents=True)
+            (root / 'cache/images/linovelib_7-已命名').mkdir(parents=True)
 
             store = CacheStore(root)
-            store.ensure_book('7')
+            store.ensure_book('linovelib_7')
 
-            self.assertFalse((root / 'cache/pages/7').exists())
+            self.assertFalse((root / 'cache/pages/linovelib_7').exists())
             self.assertEqual(
-                store.catalog_path('7').parent, store.pages / '7-已命名',
+                store.catalog_path('linovelib_7').parent,
+                store.pages / 'linovelib_7-已命名',
             )
             self.assertEqual(
-                store.image_dir('7'), store.images / '7-已命名',
+                store.image_dir('linovelib_7'),
+                store.images / 'linovelib_7-已命名',
+            )
+
+    def test_legacy_cache_dirs_are_migrated_to_source_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'cache/pages/7-旧书').mkdir(parents=True)
+            (root / 'cache/pages/9').mkdir(parents=True)
+            (root / 'cache/images/7-旧书').mkdir(parents=True)
+            (root / 'cache/images/9').mkdir(parents=True)
+
+            store = CacheStore(root)
+
+            self.assertTrue(
+                (root / 'cache/pages/linovelib_7-旧书').is_dir(),
+            )
+            self.assertTrue((root / 'cache/pages/linovelib_9').is_dir())
+            self.assertEqual(
+                store.page_dir('linovelib_7').name, 'linovelib_7-旧书',
+            )
+            # 已迁移目录幂等：再次构造不会重复加前缀
+            CacheStore(root)
+            self.assertFalse(
+                (root / 'cache/pages/linovelib_linovelib_7').exists(),
             )
 
 
@@ -149,7 +174,9 @@ class CliTests(unittest.TestCase):
     def test_clear_accepts_only_cache_targets_and_book_ids(self):
         parser = build_parser()
         args = parser.parse_args(['clear', '204', '--dry-run'])
-        self.assertEqual(args.what, ['204'])
+        self.assertEqual(args.what, ['linovelib_204'])
+        prefixed = parser.parse_args(['clear', 'wenku8_204', '--dry-run'])
+        self.assertEqual(prefixed.what, ['wenku8_204'])
         self.assertTrue(args.dry_run)
         with self.assertRaises(SystemExit):
             parser.parse_args(['clear', 'root', '--yes'])
