@@ -25,6 +25,11 @@ def positive_float(value):
     return parsed
 
 
+def book_target(value):
+    """Accept one positive novel ID or the batch target ``all``."""
+    return 'all' if value.lower() == 'all' else positive_int(value)
+
+
 def build_parser(defaults=None):
     defaults = defaults or DownloadSettings()
     parser = argparse.ArgumentParser(
@@ -69,8 +74,13 @@ def build_parser(defaults=None):
         '--quiet', action='store_true', help='仅显示警告、错误和最终输出',
     )
 
-    book = commands.add_parser('book', help='整本 → EPUB/PDF（-v 可选卷/卷范围）')
-    book.add_argument('nid', type=positive_int)
+    book = commands.add_parser(
+        'book', help='整本/全部缓存书籍 → EPUB/PDF/HTML',
+    )
+    book.add_argument(
+        'nid', type=book_target,
+        help='小说 ID；使用 all 处理全部已缓存书籍',
+    )
     book.add_argument('-o')
     book.add_argument('-t')
     book.add_argument('-a')
