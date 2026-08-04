@@ -7,7 +7,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from ..models import ChapterKind
-from .common import atomic_output, validate_images
+from .common import atomic_output, cover_image_name, validate_images
 
 
 MEDIA_TYPES = {
@@ -19,13 +19,14 @@ MEDIA_TYPES = {
 }
 
 STYLESHEET = (
-    'body{font-family:"Source Han Serif SC","Noto Serif CJK SC",serif;'
-    'line-height:1.8;margin:5%}\n'
+    'body{font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",'
+    'sans-serif;line-height:1.8;margin:5%}\n'
     'h1{text-align:center;font-size:1.6em;margin:2em 0}\n'
     'h2{text-align:center;font-size:1.3em;margin-bottom:1.5em}\n'
     'p{text-indent:2em;margin:.4em 0}'
     'p.scene{text-indent:0;text-align:center;letter-spacing:1em}\n'
-    '.titlepage{text-align:center;margin-top:30%}'
+    '.titlepage{text-align:center;margin-top:20%}'
+    '.titlepage .cover img{max-width:100%;margin:0 auto 1em;display:block}\n'
     '.titlepage .author{margin-top:1.5em;text-indent:0}\n'
     '.titlepage .note{font-size:.8em;color:#888;text-indent:0}\n'
     '.illustration{text-align:center;margin:1.5em 0}'
@@ -133,9 +134,14 @@ class EpubPublisher:
 
         chapter_count, missing_count, image_count = book.statistics()
         missing_note = f' · {missing_count} 章缺失已标注' if missing_count else ''
+        cover_name = cover_image_name(book)
+        cover_html = (
+            f'<div class="cover"><img src="images/{escape(cover_name)}" '
+            'alt=""/></div>'
+        ) if cover_name else ''
         files['OEBPS/titlepage.xhtml'] = xhtml(
             book.title,
-            '<div class="titlepage">'
+            f'<div class="titlepage">{cover_html}'
             f'<h1>{escape(book.title)}</h1>'
             f'<p class="author">{escape(book.author)}</p>'
             f'<p class="note">共 {chapter_count} 章 · {len(book.volumes)} 卷 · '
@@ -145,7 +151,7 @@ class EpubPublisher:
         files['OEBPS/nav.xhtml'] = self._nav(book)
         files['OEBPS/toc.ncx'] = self._ncx(book, uid)
         files['OEBPS/content.opf'] = self._opf(
-            book, uid, modified, spine, image_names,
+            book, uid, modified, spine, image_names, cover_name,
         )
         files['OEBPS/style.css'] = STYLESHEET
         return files
@@ -199,7 +205,7 @@ class EpubPublisher:
         )
 
     @staticmethod
-    def _opf(book, uid, modified, spine, image_names):
+    def _opf(book, uid, modified, spine, image_names, cover_name=None):
         chapters = '\n'.join(
             f'<item id="{item_id}" href="{name}" '
             'media-type="application/xhtml+xml"/>'
@@ -207,7 +213,8 @@ class EpubPublisher:
         )
         images = '\n'.join(
             f'<item id="img_{index}" href="images/{escape(name)}" '
-            f'media-type="{MEDIA_TYPES.get(name.rsplit(".", 1)[-1].lower(), "image/jpeg")}"/>'
+            f'media-type="{MEDIA_TYPES.get(name.rsplit(".", 1)[-1].lower(), "image/jpeg")}"'
+            f'{" properties=\"cover-image\"" if name == cover_name else ""}/>'
             for index, name in enumerate(image_names, 1)
         )
         items = (

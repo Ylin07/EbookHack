@@ -19,6 +19,11 @@ from ebookhack.publishers.pdf import PdfPublisher, prepare_pdf_image  # noqa: E4
 
 
 class EpubTests(unittest.TestCase):
+    @staticmethod
+    def make_image(path):
+        image = PillowImage.effect_noise((640, 480), 100).convert('L')
+        image.save(path, format='JPEG', quality=88)
+
     def test_epub_has_titlepage_manifest_spine_and_modified_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / 'book.epub'
@@ -34,11 +39,41 @@ class EpubTests(unittest.TestCase):
                 self.assertEqual(first.filename, 'mimetype')
                 self.assertEqual(first.compress_type, zipfile.ZIP_STORED)
                 opf = archive.read('OEBPS/content.opf').decode('utf-8')
+                stylesheet = archive.read('OEBPS/style.css').decode('utf-8')
 
             self.assertIn('id="titlepage" href="titlepage.xhtml"', opf)
             self.assertIn('<itemref idref="titlepage"/>', opf)
             self.assertIn('property="dcterms:modified"', opf)
             ET.fromstring(opf)
+            self.assertIn('Microsoft YaHei', stylesheet)
+
+    def test_epub_cover_uses_first_illustration_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image_path = Path(temporary) / 'cover.jpg'
+            self.make_image(image_path)
+            output = Path(temporary) / 'book.epub'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['cover.jpg']),
+                    Chapter.text_chapter('1', '第一章', '正文'),
+                ])],
+            )
+
+            EpubPublisher().publish(book, output, temporary)
+
+            with zipfile.ZipFile(output) as archive:
+                titlepage = archive.read(
+                    'OEBPS/titlepage.xhtml',
+                ).decode('utf-8')
+                opf = archive.read('OEBPS/content.opf').decode('utf-8')
+
+            self.assertIn('class="cover"', titlepage)
+            self.assertIn('src="images/cover.jpg"', titlepage)
+            self.assertIn(
+                'href="images/cover.jpg"', opf,
+            )
+            self.assertIn('properties="cover-image"', opf)
 
     def test_missing_required_image_prevents_output(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -29,7 +29,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 from ..core.control import DownloadCancelled
 from ..errors import DownloadError
 from ..models import ChapterKind
-from .common import atomic_output, validate_images
+from .common import atomic_output, cover_image_name, validate_images
 
 
 PAGE_WIDTH, PAGE_HEIGHT = A5
@@ -263,16 +263,7 @@ class PdfPublisher:
 
     def _cover_image(self, book, prepared):
         """Use the first illustration chapter image as a cover, if present."""
-        name = next(
-            (
-                img
-                for volume in book.volumes
-                for chapter in volume.chapters
-                if chapter.kind == ChapterKind.ILLUSTRATION
-                for img in chapter.images
-            ),
-            None,
-        )
+        name = cover_image_name(book)
         if name is None:
             return None
         image = self._image(prepared[name])

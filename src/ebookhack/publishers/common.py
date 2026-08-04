@@ -7,6 +7,21 @@ from pathlib import Path
 
 from ..core.cache import IMAGE_MIN_SIZE
 from ..errors import DownloadError
+from ..models import ChapterKind
+
+
+def cover_image_name(book):
+    """Return the first illustration chapter image, if any."""
+    return next(
+        (
+            img
+            for volume in book.volumes
+            for chapter in volume.chapters
+            if chapter.kind == ChapterKind.ILLUSTRATION
+            for img in chapter.images
+        ),
+        None,
+    )
 
 
 def validate_images(book, image_dir, format_name):

@@ -206,7 +206,7 @@ python -m unittest discover -s tests -v
 | `DownloadService` | 章节分页、并发调度、完整性保护和结构化结果 |
 | `AssetDownloader` | 下载并复用正文插图和卷首插图缓存 |
 | `Book / Volume / Chapter` | 下载层与发布层之间的显式领域数据 |
-| `EpubPublisher` | 标准库生成 EPUB（manifest/spine、nav/NCX 双目录） |
+| `EpubPublisher` | 标准库生成 EPUB（manifest/spine、nav/NCX 双目录、封面图、黑体 CSS） |
 | `HtmlPublisher` | 生成浏览器阅读 HTML（目录锚点、原位置插图） |
 | `PdfPublisher` | 生成可搜索的 A5 PDF、目录、书签、页码和嵌入字体 |
 | `ApplicationRuntime` | 组装并管理一次命令所需的全部有状态依赖 |
