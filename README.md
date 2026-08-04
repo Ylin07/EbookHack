@@ -90,6 +90,13 @@ python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f txt
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
 
+# 搜索框：粘贴小说页面 URL，自动识别站点并下载（TUI）
+python linovel.py search
+# 支持书籍页/目录页/章节页，如：
+#   https://www.wenku8.net/book/13.htm
+#   https://www.wenku8.net/novel/2/13/index.htm
+#   https://www.linovelib.com/novel/204/catalog
+
 # ---- wenku8.net 来源（第二个站点，GBK 页面自动处理） ----
 # wenku8 书籍编号来自 https://www.wenku8.net/book/<ID>.htm 的 <ID>
 python linovel.py book 2253 -s wenku8                  # 整本 → epub
@@ -281,6 +288,7 @@ EbookHack/
 │   ├── config.py              # 单次运行的不可变下载配置
 │   ├── config_ui.py           # config.json 查看与重置（config --show/--reset）
 │   ├── config_tui.py          # config.json 全屏 TUI（Textual）
+│   ├── search_tui.py          # 搜索框：粘贴 URL 识别站点并下载（Textual）
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖

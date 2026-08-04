@@ -178,6 +178,11 @@ def build_parser(defaults=None):
 
     commands.add_parser('list', help='列出已缓存的书')
 
+    commands.add_parser(
+        'search',
+        help='粘贴小说页面 URL，识别站点后下载（TUI 输入框）',
+    )
+
     config = commands.add_parser(
         'config', help='查看或交互式修改 config.json（TUI 向导）',
     )
@@ -272,6 +277,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     if getattr(args, 'format', None) is None:
         args.format = config.get('format', 'epub')
+    if args.cmd == 'search':
+        return _main_search(args, config)
     settings = settings_from_args(args, config=config)
 
     with ApplicationRuntime.create(settings) as runtime:
@@ -288,6 +295,48 @@ def main(argv=None):
         finally:
             if keyboard is not None:
                 keyboard.stop()
+
+
+def _main_search(args, config):
+    """搜索 TUI：URL 在 TUI 中才输入，站点需解析后才知道，
+    因此先跑 TUI 拿 ``(source, book_id)``，再用正确来源创建运行时下载。"""
+    if not sys.stdin.isatty():
+        stage('提示', '搜索需要真实终端；也可直接使用 book <ID> -s <站点>')
+        return 0
+    from .search_tui import prompt_book_url
+
+    result = prompt_book_url()
+    if result is None:
+        return 0
+    source, book_id = result
+    settings = DownloadSettings().with_cli_overrides(
+        source=source,
+        workers=config.get('workers'),
+        image_workers=config.get('image_workers'),
+        pace=config.get('pace'),
+    )
+    book_args = argparse.Namespace(
+        nid=book_id, source=source, volumes=None, format=args.format,
+        pdf_font=None, allow_partial=False, output=None, title=None,
+        author=None, quiet=False, debug=False,
+    )
+    from .commands import _command_single_book
+
+    with ApplicationRuntime.create(settings) as runtime:
+        keyboard = _start_keyboard(runtime, book_args)
+        try:
+            _command_single_book(runtime, book_args, f'{source}_{book_id}')
+        except (KeyboardInterrupt, DownloadCancelled) as exc:
+            runtime.control.cancel()
+            stage('退出', f'{exc or "用户中断"}；缓存已保留')
+            raise SystemExit(130) from exc
+        except (EbookHackError, ValueError) as exc:
+            stage('失败', str(exc))
+            raise SystemExit(1) from exc
+        finally:
+            if keyboard is not None:
+                keyboard.stop()
+    return 0
 
 
 def _configure_console_encoding():
