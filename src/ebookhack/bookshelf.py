@@ -22,18 +22,20 @@ def _escape_attr(value):
 STYLESHEET = THEME_STYLESHEET + (
     'body{font-family:var(--font-ui);line-height:1.55;min-height:100dvh}'
     '.site-header{border-bottom:1px solid var(--border);background:var(--surface)}'
-    '.header-inner{max-width:72rem;margin:0 auto;padding:2em 1.5em;'
-    'display:flex;align-items:center;justify-content:space-between;gap:1.5em}'
-    'h1{font-size:1.65em;line-height:1.3;margin:0 0 .3em;font-weight:600}'
+    '.header-inner{max-width:72rem;margin:0 auto;padding:1.5em 1em;'
+    'display:grid;grid-template-columns:minmax(0,1fr) auto;'
+    'align-items:center;gap:1em}'
+    'h1{font-size:1.4em;line-height:1.3;margin:0 0 .3em;font-weight:600;'
+    'overflow-wrap:anywhere}'
     '.sub{color:var(--muted);font-size:.9em;margin:0}'
     '#theme-toggle{min-height:2.75em;border:1px solid var(--border);'
     'background:var(--surface);color:var(--text);border-radius:.35em;'
     'padding:.55em .9em;cursor:pointer;white-space:nowrap}'
     '#theme-toggle:hover{background:var(--control-hover)}'
-    'main{max-width:72rem;margin:0 auto;padding:2em 1.5em 4em}'
-    '.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,11.5rem));'
-    'justify-content:start;gap:1.5em}'
+    'main{max-width:72rem;margin:0 auto;padding:1.25em 1em 3em}'
+    '.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em}'
     '.card{height:100%;background:var(--surface);border:1px solid var(--border);'
+    'min-width:0;'
     'border-radius:.4em;overflow:hidden;display:flex;flex-direction:column;'
     'text-decoration:none;color:inherit;transition:border-color .16s,background .16s}'
     '.card:hover{border-color:var(--accent);background:var(--accent-soft)}'
@@ -47,19 +49,29 @@ STYLESHEET = THEME_STYLESHEET + (
     'font-size:.88em;text-align:center;line-height:1.5;padding:1em}'
     '.placeholder span{font-family:var(--font-ui);font-size:.72em;letter-spacing:.08em}'
     '.info{padding:.85em;flex:1;display:flex;flex-direction:column;gap:.35em}'
-    '.title{font-size:.94em;font-weight:600;line-height:1.45;overflow-wrap:anywhere}'
+    '.title{font-size:.94em;font-weight:600;line-height:1.45;'
+    'overflow-wrap:anywhere;word-break:break-word}'
     '.author{font-size:.8em;color:var(--muted);overflow-wrap:anywhere}'
-    '.meta{display:flex;align-items:center;gap:.5em;margin-top:auto;padding-top:.45em;'
+    '.meta{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;'
+    'margin-top:auto;padding-top:.45em;'
     'font-size:.72em;color:var(--muted)}'
     '.format{letter-spacing:.06em}'
     '.size{margin-left:auto;font-variant-numeric:tabular-nums}'
     '.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:5em 1em}'
     '.empty p{margin:0}'
-    '@media (max-width:600px){'
-    '.header-inner{padding:1.5em 1em}'
-    'h1{font-size:1.4em}'
-    'main{padding:1.25em 1em 3em}'
-    '.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1em}'
+    '@media (max-width:300px){'
+    '.header-inner{grid-template-columns:1fr}'
+    '#theme-toggle{justify-self:start}'
+    '.grid{grid-template-columns:minmax(0,1fr)}'
+    '}'
+    '@media (min-width:480px){'
+    '.grid{grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))}'
+    '}'
+    '@media (min-width:601px){'
+    '.header-inner{padding:2em 1.5em;gap:1.5em}'
+    'h1{font-size:1.65em}'
+    'main{padding:2em 1.5em 4em}'
+    '.grid{grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:1.5em}'
     '}'
 )
 
@@ -243,8 +255,6 @@ class _HtmlMetadataParser(HTMLParser):
         self.in_title = False
         self.title_parts = []
         self.metadata = {}
-        self.is_reader = False
-        self.first_image = None
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
@@ -255,12 +265,6 @@ class _HtmlMetadataParser(HTMLParser):
             name = attributes.get('name', '').lower()
             if name in {'author', 'cover'} and attributes.get('content'):
                 self.metadata[name] = attributes['content'].strip()
-        elif tag == 'div':
-            attributes = dict(attrs)
-            classes = attributes.get('class', '').split()
-            self.is_reader = self.is_reader or 'titlepage' in classes
-        elif tag == 'img' and self.first_image is None:
-            self.first_image = dict(attrs).get('src')
 
     def handle_endtag(self, tag):
         if tag.lower() == 'title':
@@ -309,31 +313,8 @@ def _extract_html_meta(path):
             cover_path = _local_html_asset(path, cover_ref)
             if cover_path:
                 meta['cover_source'] = ('file', str(cover_path))
-        elif parser.is_reader and parser.first_image:
-            # Older EbookHack readers did not declare a cover, but their first
-            # document image follows the same cover rule as current exports.
-            cover_path = _local_html_asset(path, parser.first_image)
-            if cover_path:
-                meta['cover_source'] = ('file', str(cover_path))
     except Exception:
         pass
-
-    # Compatibility for older exports: accept only an image actually named
-    # "cover".  Guessing the first image can put a random illustration on a book.
-    if 'cover_source' not in meta:
-        images_dir = path.parent / 'images'
-        if images_dir.is_dir():
-            cover = next(
-                (
-                    item for item in sorted(images_dir.iterdir())
-                    if item.is_file()
-                    and item.stem.lower() == 'cover'
-                    and item.suffix.lower() in {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
-                ),
-                None,
-            )
-            if cover:
-                meta['cover_source'] = ('file', str(cover))
     return meta
 
 

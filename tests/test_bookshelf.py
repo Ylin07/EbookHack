@@ -59,9 +59,14 @@ def _make_html_book(html_dir, title='HTML测试书', with_image=False):
     html_dir = Path(html_dir)
     html_dir.mkdir(parents=True, exist_ok=True)
     html_file = html_dir / f'{title}.html'
+    cover_meta = (
+        '<meta name="cover" content="images/cover.jpg"/>'
+        if with_image else ''
+    )
     html_file.write_text(
         f'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/>'
-        f'<title>{title}</title></head><body><p>正文内容</p></body></html>',
+        f'{cover_meta}<title>{title}</title></head>'
+        '<body><p>正文内容</p></body></html>',
         encoding='utf-8',
     )
     if with_image:
@@ -212,7 +217,7 @@ class HtmlMetaTests(unittest.TestCase):
             meta = _extract_html_meta(html)
             self.assertEqual(meta['title'], 'untitled')
 
-    def test_finds_cover_in_sibling_images_dir(self):
+    def test_finds_declared_cover(self):
         with tempfile.TemporaryDirectory() as tmp:
             html_dir = Path(tmp) / 'mybook'
             html_dir.mkdir()
@@ -256,13 +261,12 @@ class HtmlMetaTests(unittest.TestCase):
 
             self.assertNotIn('cover_source', _extract_html_meta(html))
 
-    def test_older_ebookhack_reader_uses_its_first_document_image(self):
+    def test_does_not_use_legacy_reader_image_without_cover_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             book_dir = Path(tmp)
             images_dir = book_dir / 'images'
             images_dir.mkdir()
-            cover = images_dir / 'hashed-image-name.jpg'
-            cover.write_bytes(b'cover')
+            (images_dir / 'hashed-image-name.jpg').write_bytes(b'cover')
             html = book_dir / 'book.html'
             html.write_text(
                 '<html><title>旧版书籍</title><body>'
@@ -272,9 +276,7 @@ class HtmlMetaTests(unittest.TestCase):
                 encoding='utf-8',
             )
 
-            meta = _extract_html_meta(html)
-
-            self.assertEqual(Path(meta['cover_source'][1]), cover)
+            self.assertNotIn('cover_source', _extract_html_meta(html))
 
 
 class PdfMetaTests(unittest.TestCase):
@@ -377,6 +379,13 @@ class GenerateBookshelfTests(unittest.TestCase):
 
             self.assertIn('object-fit:contain', content)
             self.assertIn('--font-reading:', content)
+            self.assertIn(
+                'grid-template-columns:repeat(2,minmax(0,1fr))',
+                content,
+            )
+            self.assertIn('@media (min-width:480px)', content)
+            self.assertIn('@media (min-width:601px)', content)
+            self.assertIn('@media (max-width:300px)', content)
             self.assertNotIn('📚', content)
             self.assertNotIn('🌙', content)
 

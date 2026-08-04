@@ -280,6 +280,10 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('id="theme-toggle"', content)
             self.assertIn('localStorage', content)
             self.assertIn('class="controls"', content)
+            self.assertIn('env(safe-area-inset-bottom)', content)
+            self.assertIn('(orientation:landscape)', content)
+            self.assertIn('.controls{top:.75em;bottom:auto}', content)
+            self.assertIn('max-width:min(20rem,100%)', content)
 
     def test_html_declares_and_displays_the_real_cover(self):
         with tempfile.TemporaryDirectory() as temporary:
