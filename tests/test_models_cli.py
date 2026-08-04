@@ -146,11 +146,13 @@ class CliTests(unittest.TestCase):
         )
 
     def test_html_output_is_packaged_in_its_own_folder(self):
-        store = CacheStore(Path('root'))
-        self.assertEqual(
-            html_package_path(store, '书名.html'),
-            Path('root/output/书名/书名.html'),
-        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = CacheStore(root)
+            self.assertEqual(
+                html_package_path(store, '书名.html'),
+                root / 'output/书名/书名.html',
+            )
 
     def test_pdf_is_available_for_book_and_chapter(self):
         parser = build_parser()
