@@ -312,9 +312,10 @@ class CliParserTests(unittest.TestCase):
 
 class CommandBookshelfTests(unittest.TestCase):
     def make_runtime(self, root):
-        """Minimal runtime shim with just cache.root."""
+        """Minimal runtime shim with just cache paths."""
         cache = Mock()
         cache.root = Path(root)
+        cache.output = Path(root) / 'output'
         return SimpleNamespace(cache=cache)
 
     def test_reports_empty_on_missing_directory(self):
@@ -337,11 +338,10 @@ class CommandBookshelfTests(unittest.TestCase):
     def test_generates_bookshelf_from_default_output_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            # Create output/ with a book
+            # Create output/ with an HTML book
             output_dir = tmp / 'output'
             output_dir.mkdir()
-            epub = output_dir / 'book.epub'
-            _make_minimal_epub(epub, '测试书', '作者')
+            _make_html_book(output_dir / '测试书', '测试书')
 
             runtime = self.make_runtime(tmp)
             args = SimpleNamespace(dir='output', output='bookshelf.html')
@@ -349,8 +349,8 @@ class CommandBookshelfTests(unittest.TestCase):
             with patch('ebookhack.commands.stage') as stage_mock:
                 command_bookshelf(runtime, args)
 
-            # Check that the bookshelf HTML was created
-            shelf = tmp / 'bookshelf.html'
+            # Check that the bookshelf HTML was created inside output/
+            shelf = tmp / 'output' / 'bookshelf.html'
             self.assertTrue(shelf.is_file())
             content = shelf.read_text(encoding='utf-8')
             self.assertIn('测试书', content)
@@ -367,7 +367,45 @@ class CommandBookshelfTests(unittest.TestCase):
             with patch('ebookhack.commands.stage') as stage_mock:
                 command_bookshelf(runtime, args)
 
-            stage_mock.assert_any_call('书架', '未找到任何书籍文件（EPUB/PDF/HTML）')
+            stage_mock.assert_any_call('书架', '未找到任何 HTML 书籍文件')
+
+    def test_shows_only_html_books(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            output_dir = tmp / 'output'
+            output_dir.mkdir()
+            _make_minimal_epub(output_dir / 'book.epub', 'EPUB书', '作者')
+            (output_dir / 'book.pdf').write_text('fake pdf', encoding='utf-8')
+            _make_html_book(output_dir / 'HTML书', 'HTML书')
+
+            runtime = self.make_runtime(tmp)
+            args = SimpleNamespace(dir='output', output='bookshelf.html')
+
+            with patch('ebookhack.commands.stage') as stage_mock:
+                command_bookshelf(runtime, args)
+
+            content = (tmp / 'output' / 'bookshelf.html').read_text('utf-8')
+            self.assertIn('HTML书', content)
+            self.assertNotIn('EPUB书', content)
+
+    def test_excludes_shelf_page_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            output_dir = tmp / 'output'
+            output_dir.mkdir()
+            stale = output_dir / 'bookshelf.html'
+            stale.write_text('<!DOCTYPE html><title>旧书架</title>', encoding='utf-8')
+            _make_html_book(output_dir / '新书', '新书')
+
+            runtime = self.make_runtime(tmp)
+            args = SimpleNamespace(dir='output', output='bookshelf.html')
+
+            with patch('ebookhack.commands.stage') as stage_mock:
+                command_bookshelf(runtime, args)
+
+            content = (tmp / 'output' / 'bookshelf.html').read_text('utf-8')
+            self.assertIn('新书', content)
+            self.assertNotIn('旧书架', content)
 
 
 if __name__ == '__main__':

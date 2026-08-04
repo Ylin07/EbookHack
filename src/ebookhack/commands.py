@@ -296,6 +296,11 @@ def command_bookshelf(runtime, args):
         directory = runtime.cache.root / directory
     directory = directory.resolve()
 
+    output = Path(args.output)
+    if not output.is_absolute():
+        output = runtime.cache.output / output
+    output = output.resolve()
+
     if not directory.is_dir():
         stage('书架', f'目录不存在: {directory}')
         return
@@ -303,8 +308,14 @@ def command_bookshelf(runtime, args):
     stage('书架', f'扫描 {directory}')
     books = scan_books(directory)
 
+    # 书架仅显示 HTML 书，并排除书架页面自身
+    books = [
+        book for book in books
+        if book['format'] == 'HTML' and Path(book['path']) != output
+    ]
+
     if not books:
-        stage('书架', '未找到任何书籍文件（EPUB/PDF/HTML）')
+        stage('书架', '未找到任何 HTML 书籍文件')
         return
 
     stage('书架', f'找到 {len(books)} 本书')
@@ -314,11 +325,6 @@ def command_bookshelf(runtime, args):
             f'{book["format"].upper()} · '
             f'{display_size(book["size"])}',
         )
-
-    output = Path(args.output)
-    if not output.is_absolute():
-        output = runtime.cache.root / output
-    output = output.resolve()
 
     result = generate_bookshelf(books, output)
     stage(

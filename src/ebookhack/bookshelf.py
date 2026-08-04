@@ -130,7 +130,7 @@ PAGE_HTML = """\
 """
 
 CARD_HTML = """\
-<a class="card" href="{href}" title="{title_attr}">
+<a class="card" href="{href}" target="_blank" title="{title_attr}">
   <div class="cover">{cover_html}</div>
   <div class="info">
     <div class="title">{title}</div>

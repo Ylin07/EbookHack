@@ -115,7 +115,7 @@ def build_parser(defaults=None):
     )
     bookshelf.add_argument(
         '-o', '--output', default='bookshelf.html',
-        help='书架 HTML 输出路径（默认 bookshelf.html）',
+        help='书架 HTML 输出路径（默认 output/bookshelf.html）',
     )
     return parser
 
