@@ -14,7 +14,6 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.config_ui import (  # noqa: E402
     reset_config,
-    run_wizard,
     show_config,
 )
 from ebookhack.core import ui  # noqa: E402
@@ -70,74 +69,6 @@ class ResetConfigTests(unittest.TestCase):
             )
 
 
-class WizardTests(unittest.TestCase):
-    def run_wizard_with(self, temporary, select_choices, int_choices,
-                        confirm=True):
-        path = Path(temporary) / 'config.json'
-        stream, console = make_console()
-        with patch(
-            'ebookhack.config_ui.select_option', side_effect=select_choices,
-        ), patch(
-            'ebookhack.config_ui.ask_int', side_effect=int_choices,
-        ), patch(
-            'ebookhack.config_ui.Confirm.ask', return_value=confirm,
-        ):
-            result = run_wizard(path, console)
-        return result, path, stream.getvalue()
-
-    def test_wizard_writes_only_changed_keys(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            result, path, _ = self.run_wizard_with(
-                temporary,
-                select_choices=[
-                    'wenku8（https://www.wenku8.net）', 'pdf', 'normal',
-                ],
-                int_choices=[8, 6],
-            )
-            self.assertTrue(result)
-            data = json.loads(path.read_text(encoding='utf-8'))
-            self.assertEqual(
-                data,
-                {'source': 'wenku8', 'format': 'pdf', 'workers': 8},
-            )
-
-    def test_wizard_keeping_defaults_writes_nothing(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            result, path, text = self.run_wizard_with(
-                temporary,
-                select_choices=[
-                    'linovelib（https://www.linovelib.com）', 'epub',
-                    'normal',
-                ],
-                int_choices=[4, 6],
-            )
-            self.assertFalse(result)
-            self.assertFalse(path.exists())
-            self.assertIn('无需写入', text)
-
-    def test_wizard_cancel_writes_nothing(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            result, path, text = self.run_wizard_with(
-                temporary, select_choices=[None], int_choices=[],
-            )
-            self.assertFalse(result)
-            self.assertFalse(path.exists())
-            self.assertIn('已取消', text)
-
-    def test_wizard_declined_confirm_writes_nothing(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            result, path, _ = self.run_wizard_with(
-                temporary,
-                select_choices=[
-                    'wenku8（https://www.wenku8.net）', 'pdf', 'normal',
-                ],
-                int_choices=[8, 6],
-                confirm=False,
-            )
-            self.assertFalse(result)
-            self.assertFalse(path.exists())
-
-
 class CommandConfigTests(unittest.TestCase):
     def test_non_tty_degrades_with_hint(self):
         from types import SimpleNamespace
@@ -170,6 +101,23 @@ class CommandConfigTests(unittest.TestCase):
             with patch('ebookhack.commands.show_config') as show_mock:
                 command_config(runtime, args)
             show_mock.assert_called_once()
+
+    def test_missing_textual_raises_instead_of_fallback(self):
+        from types import SimpleNamespace
+
+        from ebookhack.commands import command_config
+
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = SimpleNamespace(cache=type(
+                'C', (), {'root': Path(temporary)})(),
+            )
+            args = SimpleNamespace(show=False, reset=False)
+            with patch('ebookhack.commands.sys.stdin') as stdin, patch.dict(
+                'sys.modules', {'ebookhack.config_tui': None},
+            ):
+                stdin.isatty.return_value = True
+                with self.assertRaisesRegex(ValueError, 'Textual'):
+                    command_config(runtime, args)
 
 
 if __name__ == '__main__':

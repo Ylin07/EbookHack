@@ -15,11 +15,14 @@ from textual.widgets import (
     Static,
 )
 
-from .config import FORMAT_CHOICES, PACES, sanitize_config
-from .config_ui import _default_value
+from .config import (
+    CONFIG_KEYS,
+    FORMAT_CHOICES,
+    PACES,
+    default_value,
+    sanitize_config,
+)
 from .site import SITES
-
-WIZARD_KEYS = ('source', 'format', 'pace', 'workers', 'image_workers')
 
 _FIELD_TITLES = {
     'source': '来源',
@@ -83,13 +86,13 @@ class ConfigApp(App):
                 yield Label(_FIELD_TITLES[key], classes='field-label')
                 yield Select(
                     _options(key),
-                    value=self.current.get(key, _default_value(key)),
+                    value=self.current.get(key, default_value(key)),
                     id=key,
                 )
             for key in ('workers', 'image_workers'):
                 yield Label(_FIELD_TITLES[key], classes='field-label')
                 yield Input(
-                    value=str(self.current.get(key, _default_value(key))),
+                    value=str(self.current.get(key, default_value(key))),
                     type='integer',
                     id=key,
                 )
@@ -121,8 +124,8 @@ class ConfigApp(App):
             self._set_status('章节并发与图片并发必须为正整数', error=True)
             return
         write = {
-            key: values[key] for key in WIZARD_KEYS
-            if values[key] != _default_value(key)
+            key: values[key] for key in CONFIG_KEYS
+            if values[key] != default_value(key)
         }
         if not write:
             self._set_status('全部保持默认值，无需写入配置文件。')

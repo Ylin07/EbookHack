@@ -10,6 +10,9 @@ DEFAULT_SOURCE = 'linovelib'
 FORMAT_CHOICES = ('txt', 'epub', 'pdf', 'html')
 CONFIG_NAME = 'config.json'
 
+# config.json 支持的全部键，顺序即 TUI 表单顺序。
+CONFIG_KEYS = ('source', 'format', 'pace', 'workers', 'image_workers')
+
 # 速率档位：一个档位同时决定页面与图片两个通道的速率。
 PACES = {
     'fast': {'page_rate': 20.0, 'image_rate': 50.0},
@@ -76,6 +79,15 @@ def load_config(root):
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def default_value(key):
+    """内置默认值；pace/format 不是 DownloadSettings 字段，单独映射。"""
+    if key == 'format':
+        return 'epub'
+    if key == 'pace':
+        return 'normal'
+    return getattr(DownloadSettings(), key)
 
 
 def _positive_int(value):

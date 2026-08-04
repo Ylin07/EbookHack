@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .bookshelf import generate_bookshelf, scan_books
 from .config import CONFIG_NAME, DEFAULT_SOURCE
-from .config_ui import reset_config, run_wizard, show_config
+from .config_ui import reset_config, show_config
 from .core.cache import safe_filename, valid_novel_id
 from .core.ui import ProgressUI, detail, stage
 from .errors import DownloadError, EbookHackError
@@ -446,15 +446,12 @@ def command_config(runtime, args):
             return
         try:
             from .config_tui import run_config_tui
-        except ImportError:
-            stage(
-                '提示',
-                '未安装 Textual 全屏界面；运行 pip install -e ".[tui]" 获取，'
-                '当前使用简易向导',
-            )
-            run_wizard(config_path)
-        else:
-            run_config_tui(config_path)
+        except ImportError as exc:
+            raise ValueError(
+                '交互式配置需要 Textual；请运行 pip install -e ".[tui]"'
+                '（或使用 config --show / config --reset）',
+            ) from exc
+        run_config_tui(config_path)
 
 
 COMMANDS = {

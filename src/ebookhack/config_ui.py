@@ -1,16 +1,16 @@
-"""Interactive TUI wizard for the optional ``config.json`` file."""
+"""View and reset helpers for the optional ``config.json`` file.
+
+交互式修改由 ``config_tui.py``（Textual 全屏界面）负责；本模块只提供
+``config --show`` 与 ``config --reset`` 的非交互功能。
+"""
 
 import json
-import os
-import sys
 from pathlib import Path
 
 from rich.console import Console
-from rich.prompt import Confirm, IntPrompt
 
 from .config import (
     CONFIG_NAME,
-    DEFAULT_SOURCE,
     FORMAT_CHOICES,
     PACES,
     DownloadSettings,
@@ -19,12 +19,7 @@ from .config import (
 from .core.ui import THEME
 from .site import SITES
 
-# 向导管理的全部键，顺序即向导提问顺序。
-WIZARD_KEYS = ('source', 'format', 'pace', 'workers', 'image_workers')
-
-_UP_KEYS = {'up', 'w', 'W'}
-_DOWN_KEYS = {'down', 's', 'S'}
-_CANCEL_KEYS = {'esc', 'q', 'Q'}
+CONFIG_KEYS = ('source', 'format', 'pace', 'workers', 'image_workers')
 
 
 def _read_config_file(config_path):
@@ -34,115 +29,6 @@ def _read_config_file(config_path):
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def _read_key():
-    """Read one keypress; returns a logical name ('up'/'down'/'enter'/...)."""
-    if os.name == 'nt':
-        import msvcrt
-
-        ch = msvcrt.getwch()
-        if ch in ('\x00', '\xe0'):  # 功能键前缀（方向键等）
-            ch = msvcrt.getwch()
-            return {'H': 'up', 'P': 'down'}.get(ch, ch)
-        return {'\r': 'enter', '\x1b': 'esc', '\x03': 'ctrl-c'}.get(ch, ch)
-    import select
-    import termios
-    import tty
-
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
-    try:
-        tty.setraw(fd)
-        ch = sys.stdin.read(1)
-        if ch == '\x1b':
-            if select.select([sys.stdin], [], [], 0.1)[0]:
-                seq = sys.stdin.read(2)
-                return {'[A': 'up', '[B': 'down'}.get(seq, 'esc')
-            return 'esc'
-        return {'\r': 'enter', '\x03': 'ctrl-c'}.get(ch, ch)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
-
-
-def _wait_key(timeout=5.0):
-    """Wait up to *timeout* seconds for a keypress; None when silent.
-
-    伪终端（如 CI/远程执行）里 isatty 为真但无人按键，不能无限阻塞。
-    """
-    if os.name == 'nt':
-        import msvcrt
-        import time as _time
-
-        deadline = _time.monotonic() + timeout
-        while _time.monotonic() < deadline:
-            if msvcrt.kbhit():
-                return _read_key()
-            _time.sleep(0.05)
-        return None
-    import select
-
-    readable, _, _ = select.select([sys.stdin], [], [], timeout)
-    return _read_key() if readable else None
-
-
-def _render_selector(title, options, index, console):
-    console.print(f'{title}', style='ui.cache')
-    for position, option in enumerate(options):
-        marker = '▸ ' if position == index else '  '
-        style = 'bold cyan' if position == index else 'default'
-        console.print(f'{marker}{option}', style=style)
-
-
-def select_option(title, options, current=None, console=None):
-    """Direction-key picker; returns the chosen option or None on cancel."""
-    console = console or Console(theme=THEME)
-    index = max(0, options.index(current)) if current in options else 0
-    height = len(options) + 1  # 标题 + 选项行
-    first = True
-    while True:
-        if first:
-            _render_selector(title, options, index, console)
-            first = False
-        else:
-            console.print(f'\x1b[{height}A\x1b[J', end='')
-            _render_selector(title, options, index, console)
-        key = _wait_key()
-        if key is None:
-            console.print('未检测到交互输入，已取消。', style='yellow')
-            return None
-        if key in _UP_KEYS and index > 0:
-            index -= 1
-        elif key in _DOWN_KEYS and index < len(options) - 1:
-            index += 1
-        elif key in ('enter', '\r'):
-            console.print()
-            return options[index]
-        elif key in _CANCEL_KEYS or key == 'ctrl-c':
-            console.print()
-            return None
-
-
-def ask_int(title, current, console=None, minimum=1):
-    """Numeric input; returns the chosen value or None on cancel."""
-    console = console or Console(theme=THEME)
-    try:
-        return IntPrompt.ask(
-            title, default=str(current), console=console, show_default=True,
-        )
-    except KeyboardInterrupt:
-        console.print()
-        return None
-
-
-def _candidate_values(key):
-    if key == 'source':
-        return list(SITES)
-    if key == 'format':
-        return list(FORMAT_CHOICES)
-    if key == 'pace':
-        return list(PACES)
-    return None
 
 
 def _pace_label(pace):
@@ -158,74 +44,6 @@ def _display_value(key, value):
     if key == 'source':
         return f'{value}（{SITES[value]["base_url"]}）'
     return str(value)
-
-
-def _display_title(key, hint):
-    return f'[{key}] 当前：{hint}  （回车保持，↑/↓ 选择，q 取消）'
-
-
-def _default_value(key):
-    """内置默认值；pace/format 不是 DownloadSettings 字段，单独映射。"""
-    if key == 'format':
-        return 'epub'
-    if key == 'pace':
-        return 'normal'
-    return getattr(DownloadSettings(), key)
-
-
-def run_wizard(config_path, console=None):
-    """Interactively edit the five config keys and write them back.
-
-    Returns True when the file was written, False on cancel.
-    """
-    console = console or Console(theme=THEME)
-    current = sanitize_config(_read_config_file(config_path))
-    defaults = DownloadSettings()
-
-    console.print('配置文件', style='ui.cache', end='')
-    console.print(f'  {config_path}（{CONFIG_NAME}）')
-
-    values = dict(current)
-    for key in WIZARD_KEYS:
-        value = values.get(key, _default_value(key))
-        if key in ('workers', 'image_workers'):
-            chosen = ask_int(_display_title(key, value), value, console)
-        else:
-            options = _candidate_values(key)
-            display_options = [
-                _display_value(key, option) for option in options
-            ]
-            display_current = _display_value(key, value)
-            chosen = select_option(
-                _display_title(key, display_current),
-                display_options, display_current, console,
-            )
-            if chosen is not None:
-                chosen = chosen.split('（', 1)[0]  # 去掉 label 后缀还原原值
-        if chosen is None:
-            console.print('已取消，未修改任何配置。', style='yellow')
-            return False
-        values[key] = chosen
-
-    write = {
-        key: values[key] for key in WIZARD_KEYS
-        if values[key] != _default_value(key)
-    }
-    if not write:
-        console.print('全部保持默认值，无需写入配置文件。', style='yellow')
-        return False
-    console.print()
-    console.print('将写入以下配置：', style='ui.cache')
-    console.print_json(json.dumps(write, ensure_ascii=False, indent=2))
-    if not Confirm.ask('确认写入？', console=console, default=True):
-        console.print('已取消，未修改任何配置。', style='yellow')
-        return False
-    config_path.write_text(
-        json.dumps(write, ensure_ascii=False, indent=2) + '\n',
-        encoding='utf-8',
-    )
-    console.print(f'已写入 {config_path}', style='green')
-    return True
 
 
 def show_config(config_path, console=None):
@@ -267,7 +85,7 @@ def show_config(config_path, console=None):
     effective = DownloadSettings().with_cli_overrides(**settings_config)
     console.print()
     console.print('生效配置：', style='ui.cache')
-    for key in WIZARD_KEYS:
+    for key in CONFIG_KEYS:
         if key in config:
             source_note = '（来自 config.json）'
         else:
@@ -282,7 +100,7 @@ def show_config(config_path, console=None):
             value = getattr(effective, key)
         console.print(f'  {key} = {value} {source_note}')
     console.print()
-    console.print('交互式修改：运行 linovel config（需要真实终端）')
+    console.print('交互式修改：运行 linovel config（需要 Textual，见 README）')
 
 
 def reset_config(config_path, console=None):

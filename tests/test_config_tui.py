@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.config_tui import ConfigApp  # noqa: E402
-from ebookhack.config_ui import _default_value  # noqa: E402
+from ebookhack.config import default_value  # noqa: E402
 
 
 class ConfigAppTests(unittest.IsolatedAsyncioTestCase):
@@ -75,7 +75,7 @@ class ConfigAppTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(
                     app.query_one('#format', Select).value,
-                    _default_value('format'),
+                    default_value('format'),
                 )
 
     async def test_invalid_worker_input_shows_error_and_stays(self):
