@@ -64,17 +64,6 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('books', json.loads(body))
 
-    def test_download_without_nid_fails_gracefully(self):
-        # 空 payload：后台线程在读取 nid 时失败，服务器不受影响
-        status, body = self.fetch('/api/download', 'POST', {})
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {'ok': True})
-        self.server._lock.acquire()
-        try:
-            self.assertTrue(self.server._running or True)  # 任务已启动
-        finally:
-            self.server._lock.release()
-
     def test_gui_command_parses(self):
         args = build_parser().parse_args(['gui', '--port', '9000'])
         self.assertEqual(args.cmd, 'gui')

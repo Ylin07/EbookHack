@@ -38,15 +38,8 @@ class GuiProgress:
         self.failed += 1
         self._progress()
 
-    def mark_failed(self):
-        self.failed += 1
-        self._progress()
-
     def activity(self, message):
         self._emit('status', message)
-
-    def page(self, cid, page):
-        pass
 
     def done(self):
         pass

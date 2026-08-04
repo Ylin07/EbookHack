@@ -190,6 +190,11 @@ def run_book(
         )
     finally:
         progress.done()
+    if result.failures and not allow_partial:
+        raise DownloadError(
+            f'{len(result.failures)} 个条目下载失败，未生成 '
+            f'{file_format.upper()}；缓存已保留',
+        )
     if not result.book.volumes:
         raise DownloadError(
             f'没有成功下载的内容，未生成 {file_format.upper()}',
@@ -217,11 +222,8 @@ def run_book(
 
 def command_book(runtime, args):
     started = time.monotonic()
-    format_name = args.format.upper()
-    plan_holder = {}
 
     def report_plan(plan):
-        plan_holder['plan'] = plan
         _report_catalog(plan, args)
         if not args.quiet:
             pages, images = runtime.cache.statistics(args.nid)
@@ -237,15 +239,9 @@ def command_book(runtime, args):
         runtime, args.nid, volumes=args.volumes, title=args.t,
         author=args.a, file_format=args.format, pdf_font=args.pdf_font,
         allow_partial=args.allow_partial, output=args.o,
-        on_plan=report_plan,
+        on_plan=report_plan, quiet=args.quiet,
     )
-    _report_failures(result.failures, args.allow_partial)
-    summary = None
-    if not args.quiet:
-        chapters, missing, images = result.book.statistics()
-        missing_note = f' · {missing} 章缺失' if missing else ''
-        summary = f'{format_name} · {chapters} 章 · {images} 张插图{missing_note}'
-        stage('打包', summary)
+    _report_partial_failures(result.failures)
     stage(
         '完成',
         f'{output} · {display_size(output.stat().st_size)} · '
@@ -269,7 +265,7 @@ def _report_catalog(plan, args):
         stage('提示', '将在目录原位置生成“章节缺失”说明页。')
 
 
-def _report_failures(failures, allow_partial):
+def _report_partial_failures(failures):
     if not failures:
         return
     stage('失败', f'有 {len(failures)} 个条目处理失败：')
@@ -278,9 +274,6 @@ def _report_failures(failures, allow_partial):
             f'{failure.volume} / {failure.chapter} · {failure.error}',
             style='ui.danger',
         )
-    if not allow_partial:
-        stage('警告', '缓存已保留，重新运行即可继续')
-        raise SystemExit(1)
     stage('警告', '已明确允许部分输出，将在原目录位置标注失败章节。')
 
 

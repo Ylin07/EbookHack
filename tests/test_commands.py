@@ -3,19 +3,22 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.cli import build_parser  # noqa: E402
-from ebookhack.commands import command_book, command_list  # noqa: E402
+from ebookhack.commands import command_book, command_list, run_book  # noqa: E402
 from ebookhack.config import DownloadSettings  # noqa: E402
+from ebookhack.errors import DownloadError  # noqa: E402
 from ebookhack.models import (  # noqa: E402
     Book,
     BookPlan,
     Catalog,
     Chapter,
+    DownloadFailure,
     DownloadResult,
     Volume,
 )
@@ -120,6 +123,31 @@ class CommandBookTests(unittest.TestCase):
             command_book(self.make_runtime(temporary), args)
 
             self.assertTrue(target.is_file())
+
+    def test_download_failure_does_not_publish_without_allow_partial(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            runtime.downloads.download_book = lambda plan, progress, **kwargs: (
+                DownloadResult(
+                    Book(plan.id, plan.title, plan.author, plan.volumes),
+                    [DownloadFailure('卷一', '第一章', '模拟失败')],
+                )
+            )
+            publisher = Mock()
+            runtime.publisher_for = lambda fmt, font: publisher
+
+            with self.assertRaises(DownloadError):
+                run_book(runtime, '5027', quiet=True)
+
+            publisher.publish.assert_not_called()
+
+    def test_quiet_is_passed_to_book_progress(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            args = build_parser().parse_args(['book', '5027', '--quiet'])
+            with patch('ebookhack.commands.ProgressUI') as progress:
+                command_book(self.make_runtime(Path(temporary)), args)
+
+            progress.assert_called_once_with(1, quiet=True)
 
 
 if __name__ == '__main__':

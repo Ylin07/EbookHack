@@ -55,8 +55,8 @@ def build_parser(defaults=None):
         f'→ {defaults.page_rate:.0f}/秒)'
     )
     chapter = commands.add_parser('chapter', help='单章 → EPUB/PDF')
-    chapter.add_argument('nid')
-    chapter.add_argument('cid')
+    chapter.add_argument('nid', type=positive_int)
+    chapter.add_argument('cid', type=positive_int)
     chapter.add_argument('-o')
     chapter.add_argument('-t')
     chapter.add_argument(
@@ -74,7 +74,7 @@ def build_parser(defaults=None):
     )
 
     book = commands.add_parser('book', help='整本 → EPUB/PDF（-v 可选卷/卷范围）')
-    book.add_argument('nid')
+    book.add_argument('nid', type=positive_int)
     book.add_argument('-o')
     book.add_argument('-t')
     book.add_argument('-a')
