@@ -201,8 +201,55 @@ class CliTests(unittest.TestCase):
             store = CacheStore(root)
             self.assertEqual(
                 html_package_path(store, '书名.html'),
-                root / 'output/书名/书名.html',
+                root / 'output/web/书名/书名.html',
             )
+
+    def test_output_path_groups_by_format(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = CacheStore(root)
+            self.assertEqual(
+                store.output_path('书.txt', 'txt'),
+                root / 'output/txt/书.txt',
+            )
+            self.assertEqual(
+                store.output_path('书.epub', 'epub'),
+                root / 'output/epub/书.epub',
+            )
+            self.assertEqual(
+                store.output_path('书.pdf', 'pdf'),
+                root / 'output/pdf/书.pdf',
+            )
+            self.assertEqual(
+                store.output_path('书.html', 'html'),
+                root / 'output/web/书.html',
+            )
+            # 未知格式回退到 output/ 根目录
+            self.assertEqual(
+                store.output_path('out.txt'), root / 'output/out.txt',
+            )
+
+    def test_legacy_output_files_are_migrated_to_format_dirs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            out = root / 'output'
+            out.mkdir()
+            (out / '书.epub').write_bytes(b'e')
+            (out / '书.txt').write_bytes(b't')
+            (out / '书.pdf').write_bytes(b'p')
+            (out / '散页.html').write_bytes(b'h')
+            (out / '书' / 'images').mkdir(parents=True)
+            (out / '书' / '书.html').write_bytes(b'h2')
+            (out / 'bookshelf_files').mkdir()
+
+            CacheStore(root)
+
+            self.assertTrue((out / 'epub/书.epub').is_file())
+            self.assertTrue((out / 'txt/书.txt').is_file())
+            self.assertTrue((out / 'pdf/书.pdf').is_file())
+            self.assertTrue((out / 'web/散页.html').is_file())
+            self.assertTrue((out / 'web/书/书.html').is_file())
+            self.assertTrue((out / 'web/bookshelf_files').is_dir())
 
     def test_pdf_is_available_for_book_and_chapter(self):
         parser = build_parser()

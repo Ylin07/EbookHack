@@ -169,7 +169,7 @@ class CommandBookTests(unittest.TestCase):
                     ])
                     command_book(runtime, args)
 
-            text = (root / 'output' / '测试书.txt').read_text(
+            text = (root / 'output' / 'txt' / '测试书.txt').read_text(
                 encoding='utf-8',
             )
             self.assertIn('《测试书》', text)
@@ -177,13 +177,13 @@ class CommandBookTests(unittest.TestCase):
             self.assertIn('第二卷正文第二段', text)
 
             html = (
-                root / 'output' / '测试书' / '测试书.html'
+                root / 'output' / 'web' / '测试书' / '测试书.html'
             ).read_text(encoding='utf-8')
             self.assertTrue(html.startswith('<!DOCTYPE html>'))
             self.assertIn('<h1>测试书</h1>', html)
             self.assertIn('<p>第一卷正文第一段</p>', html)
 
-            epub_path = root / 'output' / '测试书.epub'
+            epub_path = root / 'output' / 'epub' / '测试书.epub'
             with zipfile.ZipFile(epub_path) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertEqual(
@@ -228,7 +228,7 @@ class CommandBookTests(unittest.TestCase):
                 command_book(runtime, args)
 
             for title in ('测试书七', '测试书九'):
-                output = root / 'output' / f'{title}.txt'
+                output = root / 'output' / 'txt' / f'{title}.txt'
                 self.assertIn(f'《{title}》', output.read_text(encoding='utf-8'))
             self.assertEqual(calls, [])
 
@@ -257,7 +257,7 @@ class CommandBookTests(unittest.TestCase):
 
             self.assertIn(
                 '第二卷正文',
-                (root / 'output' / '成功书.txt').read_text(encoding='utf-8'),
+                (root / 'output' / 'txt' / '成功书.txt').read_text(encoding='utf-8'),
             )
             self.assertEqual(calls, [])
 
@@ -279,7 +279,7 @@ class CommandBookTests(unittest.TestCase):
                     command_book(runtime, args)
 
             self.assertEqual(len(calls), 1)
-            self.assertFalse((root / 'output' / '测试书.txt').exists())
+            self.assertFalse((root / 'output' / 'txt' / '测试书.txt').exists())
 
 
 if __name__ == '__main__':

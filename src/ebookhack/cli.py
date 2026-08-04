@@ -219,8 +219,8 @@ def build_parser(defaults=None):
         help='扫描书籍的目录（默认 output/）',
     )
     bookshelf.add_argument(
-        '-o', '--output', default='bookshelf.html',
-        help='书架 HTML 输出路径（默认 output/bookshelf.html）',
+        '-o', '--output', default='web/bookshelf.html',
+        help='书架 HTML 输出路径（默认 output/web/bookshelf.html）',
     )
     return parser
 

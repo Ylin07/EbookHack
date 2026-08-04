@@ -415,7 +415,7 @@ class CliParserTests(unittest.TestCase):
         args = parser.parse_args(['bookshelf'])
         self.assertEqual(args.cmd, 'bookshelf')
         self.assertEqual(args.dir, 'output')
-        self.assertEqual(args.output, 'bookshelf.html')
+        self.assertEqual(args.output, 'web/bookshelf.html')
 
     def test_bookshelf_custom_dir_and_output(self):
         parser = build_parser()
@@ -458,13 +458,13 @@ class CommandBookshelfTests(unittest.TestCase):
             _make_html_book(output_dir / '测试书', '测试书')
 
             runtime = self.make_runtime(tmp)
-            args = SimpleNamespace(dir='output', output='bookshelf.html')
+            args = SimpleNamespace(dir='output', output='web/bookshelf.html')
 
             with patch('ebookhack.commands.stage') as stage_mock:
                 command_bookshelf(runtime, args)
 
             # Check that the bookshelf HTML was created inside output/
-            shelf = tmp / 'output' / 'bookshelf.html'
+            shelf = tmp / 'output' / 'web' / 'bookshelf.html'
             self.assertTrue(shelf.is_file())
             content = shelf.read_text(encoding='utf-8')
             self.assertIn('测试书', content)
@@ -493,12 +493,12 @@ class CommandBookshelfTests(unittest.TestCase):
             _make_html_book(output_dir / 'HTML书', 'HTML书')
 
             runtime = self.make_runtime(tmp)
-            args = SimpleNamespace(dir='output', output='bookshelf.html')
+            args = SimpleNamespace(dir='output', output='web/bookshelf.html')
 
             with patch('ebookhack.commands.stage') as stage_mock:
                 command_bookshelf(runtime, args)
 
-            content = (tmp / 'output' / 'bookshelf.html').read_text('utf-8')
+            content = (tmp / 'output' / 'web' / 'bookshelf.html').read_text('utf-8')
             self.assertIn('HTML书', content)
             self.assertNotIn('EPUB书', content)
 
@@ -512,12 +512,12 @@ class CommandBookshelfTests(unittest.TestCase):
             _make_html_book(output_dir / '新书', '新书')
 
             runtime = self.make_runtime(tmp)
-            args = SimpleNamespace(dir='output', output='bookshelf.html')
+            args = SimpleNamespace(dir='output', output='web/bookshelf.html')
 
             with patch('ebookhack.commands.stage') as stage_mock:
                 command_bookshelf(runtime, args)
 
-            content = (tmp / 'output' / 'bookshelf.html').read_text('utf-8')
+            content = (tmp / 'output' / 'web' / 'bookshelf.html').read_text('utf-8')
             self.assertIn('新书', content)
             self.assertNotIn('旧书架', content)
 

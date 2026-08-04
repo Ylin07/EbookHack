@@ -62,8 +62,8 @@ def book_output_name(
 
 
 def html_package_path(cache, file_name):
-    """HTML 打包为 <输出目录>/<书名>/<书名>.html，图片位于同目录 images/."""
-    return cache.output_path(Path(file_name).stem) / file_name
+    """HTML 打包为 <输出目录>/web/<书名>/<书名>.html，图片位于同目录 images/."""
+    return cache.output_path(Path(file_name).stem, 'html') / file_name
 
 
 def _publish(
@@ -174,7 +174,8 @@ def command_list(runtime, args):
 def command_page(runtime, args):
     text = runtime.downloads.download_page_text(args.url)
     output = (
-        Path(args.output) if args.output else runtime.cache.output_path('out.txt')
+        Path(args.output)
+        if args.output else runtime.cache.output_path('out.txt', 'txt')
     )
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -209,7 +210,8 @@ def command_chapter(runtime, args):
     file_name = f'{safe_filename(title)}.{args.format}'
     output = Path(args.output) if args.output else (
         html_package_path(runtime.cache, file_name)
-        if args.format == 'html' else runtime.cache.output_path(file_name)
+        if args.format == 'html'
+        else runtime.cache.output_path(file_name, args.format)
     )
     summary = None
     if not args.quiet:
@@ -264,7 +266,8 @@ def run_book(
     )
     output_path = Path(output) if output else (
         html_package_path(runtime.cache, output_name)
-        if file_format == 'html' else runtime.cache.output_path(output_name)
+        if file_format == 'html'
+        else runtime.cache.output_path(output_name, file_format)
     )
     output_path = _publish(
         runtime, result.book, output_path, runtime.cache.image_dir(novel_id),

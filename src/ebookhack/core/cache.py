@@ -4,12 +4,21 @@ import hashlib
 import os
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 PAGE_MIN_SIZE = 1000
 IMAGE_MIN_SIZE = 5000
+
+# 输出文件按格式分目录存放，避免 output/ 混成一片。
+OUTPUT_FORMAT_DIRS = {
+    'txt': 'txt',
+    'epub': 'epub',
+    'pdf': 'pdf',
+    'html': 'web',
+}
 
 _INVALID_FILENAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _WINDOWS_RESERVED = {
@@ -67,7 +76,52 @@ class CacheStore:
         self.root = Path(root).resolve()
         self._named = {}
         self._migrate_legacy_dirs()
+        self._migrate_legacy_output()
         self._scan_named_dirs()
+
+    def _migrate_legacy_output(self):
+        """Move pre-organization output files into per-format directories.
+
+        Best-effort per item: 被占用（如浏览器正打开 HTML 书）的项目跳过，
+        不中断其余迁移，下次运行再试。
+        """
+        if not self.output.is_dir():
+            return
+        for child in self.output.iterdir():
+            if child.is_symlink():
+                continue
+            if child.is_dir():
+                if child.name in OUTPUT_FORMAT_DIRS.values():
+                    continue
+                target = self.output / 'web' / child.name
+            else:
+                extension = child.suffix.lower().lstrip('.')
+                if extension not in OUTPUT_FORMAT_DIRS:
+                    continue
+                target = self.output / OUTPUT_FORMAT_DIRS[extension] / child.name
+            if target.exists():
+                continue
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                continue
+            self._rename_with_retry(child, target)
+
+    @staticmethod
+    def _rename_with_retry(source, target, attempts=8, wait=0.25):
+        """Rename, tolerating transient file locks (AV/indexer scans).
+
+        Returns False when the target stays locked after all attempts.
+        """
+        for attempt in range(attempts):
+            try:
+                source.rename(target)
+                return True
+            except OSError:
+                if attempt + 1 == attempts:
+                    return False
+                time.sleep(wait)
+        return False
 
     def _migrate_legacy_dirs(self):
         """Rename pre-prefix cache dirs (``204-书名``) to ``linovelib_204-书名``."""
@@ -82,7 +136,7 @@ class CacheStore:
                     continue
                 target = base / f'linovelib_{child.name}'
                 if not target.exists():
-                    child.rename(target)
+                    self._rename_with_retry(child, target)
 
     @classmethod
     def from_cwd(cls):
@@ -171,9 +225,13 @@ class CacheStore:
     def image_path(self, novel_id, name):
         return self.image_dir(novel_id) / name
 
-    def output_path(self, name):
-        self.output.mkdir(parents=True, exist_ok=True)
-        return self.output / name
+    def output_path(self, name, format_name=None):
+        """Output file path, grouped under ``output/<format>/`` when known."""
+        target = self.output
+        if format_name is not None:
+            target = target / OUTPUT_FORMAT_DIRS[format_name]
+        target.mkdir(parents=True, exist_ok=True)
+        return target / name
 
     def statistics(self, novel_id):
         page_dir = self.page_dir(novel_id)
