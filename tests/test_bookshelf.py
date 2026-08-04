@@ -222,6 +222,60 @@ class HtmlMetaTests(unittest.TestCase):
             self.assertIn('cover_source', meta)
             self.assertEqual(meta['cover_source'][0], 'file')
 
+    def test_uses_declared_cover_and_author_instead_of_first_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            book_dir = Path(tmp)
+            images_dir = book_dir / 'images'
+            images_dir.mkdir()
+            wrong = images_dir / '000-first.jpg'
+            right = images_dir / 'real-cover.jpg'
+            wrong.write_bytes(b'wrong')
+            right.write_bytes(b'right')
+            html = book_dir / 'book.html'
+            html.write_text(
+                '<html><head><title>正确标题</title>'
+                '<meta name="author" content="正确作者"/>'
+                '<meta name="cover" content="images/real-cover.jpg"/>'
+                '</head><body></body></html>',
+                encoding='utf-8',
+            )
+
+            meta = _extract_html_meta(html)
+
+            self.assertEqual(meta['author'], '正确作者')
+            self.assertEqual(Path(meta['cover_source'][1]), right)
+
+    def test_does_not_guess_a_random_illustration_as_cover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            book_dir = Path(tmp)
+            images_dir = book_dir / 'images'
+            images_dir.mkdir()
+            (images_dir / '001-illustration.jpg').write_bytes(b'image')
+            html = book_dir / 'book.html'
+            html.write_text('<html><title>无封面书</title></html>', encoding='utf-8')
+
+            self.assertNotIn('cover_source', _extract_html_meta(html))
+
+    def test_older_ebookhack_reader_uses_its_first_document_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            book_dir = Path(tmp)
+            images_dir = book_dir / 'images'
+            images_dir.mkdir()
+            cover = images_dir / 'hashed-image-name.jpg'
+            cover.write_bytes(b'cover')
+            html = book_dir / 'book.html'
+            html.write_text(
+                '<html><title>旧版书籍</title><body>'
+                '<div class="titlepage"><h1>旧版书籍</h1></div>'
+                '<img src="images/hashed-image-name.jpg"/>'
+                '</body></html>',
+                encoding='utf-8',
+            )
+
+            meta = _extract_html_meta(html)
+
+            self.assertEqual(Path(meta['cover_source'][1]), cover)
+
 
 class PdfMetaTests(unittest.TestCase):
     def test_uses_filename_as_title(self):
@@ -291,6 +345,40 @@ class GenerateBookshelfTests(unittest.TestCase):
             self.assertIn('书A', content)
             self.assertIn('EPUB', content)
             self.assertIn('PDF', content)
+
+    def test_cover_cache_is_stable_and_refreshed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            html = tmp / 'book.html'
+            html.write_text('<title>测试书</title>', encoding='utf-8')
+            cover = tmp / 'cover.jpg'
+            cover.write_bytes(b'old-cover')
+            book = {
+                'title': '测试书', 'author': '作者', 'format': 'HTML',
+                'path': str(html), 'size': html.stat().st_size,
+                'cover_source': ('file', str(cover)),
+            }
+            output = tmp / 'bookshelf.html'
+
+            first = generate_bookshelf([book], output).read_text('utf-8')
+            cached = list((tmp / 'bookshelf_files').glob('cover-*.jpg'))
+            self.assertEqual(len(cached), 1)
+            self.assertIn(cached[0].name, first)
+
+            cover.write_bytes(b'new-cover')
+            second = generate_bookshelf([book], output).read_text('utf-8')
+            self.assertIn(cached[0].name, second)
+            self.assertEqual(cached[0].read_bytes(), b'new-cover')
+
+    def test_bookshelf_uses_quiet_reader_styling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'bookshelf.html'
+            content = generate_bookshelf([], output).read_text('utf-8')
+
+            self.assertIn('object-fit:contain', content)
+            self.assertIn('--font-reading:', content)
+            self.assertNotIn('📚', content)
+            self.assertNotIn('🌙', content)
 
 
 class CliParserTests(unittest.TestCase):

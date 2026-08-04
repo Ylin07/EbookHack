@@ -1,97 +1,65 @@
 """Scan downloaded books and generate a visual HTML bookshelf page."""
 
+import hashlib
 import re
 import shutil
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path
-from xml.etree import ElementTree as ET
+from urllib.parse import unquote, urlparse
 from xml.sax.saxutils import escape as xml_escape
 
+from .web_style import THEME_STYLESHEET
 
 BOOK_EXTENSIONS = {'.epub', '.pdf', '.html'}
 
 _COVER_DIR = 'bookshelf_files'
 
-STYLESHEET = (
-    ':root{'
-    '--bg:#f5f2ed;--card-bg:#fffefb;--text:#3d3629;--muted:#8b8478;'
-    '--border:#e0d8cc;--accent:#8b6f4e;--accent-hover:#6b5438;'
-    '--epub:#4a8c6f;--pdf:#c75b4a;--html:#5b7fad;'
-    '--shadow:0 2px 12px rgba(60,40,20,.08);'
-    '--shadow-hover:0 6px 24px rgba(60,40,20,.16);'
-    '--radius:.6em;'
-    '}'
-    'html.dark{'
-    '--bg:#1a1814;--card-bg:#25231e;--text:#d8d2c7;--muted:#8b8478;'
-    '--border:#3d382c;--accent:#c4a97a;--accent-hover:#d9c094;'
-    '--epub:#5fad87;--pdf:#e07b6f;--html:#7fa0dd;'
-    '--shadow:0 2px 12px rgba(0,0,0,.25);'
-    '--shadow-hover:0 6px 24px rgba(0,0,0,.45);'
-    '}'
-    '*,*::before,*::after{box-sizing:border-box}'
-    'html,body{margin:0;padding:0}'
-    'body{'
-    'font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;'
-    'line-height:1.6;color:var(--text);background:var(--bg);'
-    'min-height:100vh;'
-    '}'
-    'header{'
-    'text-align:center;padding:2.5em 1.5em 1.5em;'
-    'border-bottom:1px solid var(--border);margin-bottom:2em;'
-    '}'
-    'header h1{font-size:1.8em;margin:0 0 .3em;font-weight:600}'
-    'header .sub{color:var(--muted);font-size:.9em}'
-    '#theme-toggle{position:fixed;top:1em;right:1em;z-index:10;'
-    'border:1px solid var(--border);background:var(--card-bg);'
-    'color:var(--text);border-radius:2em;padding:.4em 1em;'
-    'cursor:pointer;font-size:.9em;box-shadow:var(--shadow)}'
-    '#theme-toggle:hover{box-shadow:var(--shadow-hover)}'
-    '.grid{'
-    'display:grid;'
-    'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));'
-    'gap:1.8em;padding:0 1.8em 3em;max-width:1200px;margin:0 auto;'
-    '}'
-    '.card{'
-    'background:var(--card-bg);border:1px solid var(--border);'
-    'border-radius:var(--radius);overflow:hidden;'
-    'box-shadow:var(--shadow);transition:transform .2s,box-shadow .2s;'
-    'cursor:pointer;display:flex;flex-direction:column;'
-    'text-decoration:none;color:inherit;'
-    '}'
-    '.card:hover{transform:translateY(-4px);box-shadow:var(--shadow-hover)}'
-    '.card .cover{'
-    'aspect-ratio:3/4;background:var(--border);'
-    'display:flex;align-items:center;justify-content:center;'
-    'overflow:hidden;position:relative;'
-    '}'
-    '.card .cover img{width:100%;height:100%;object-fit:cover}'
-    '.card .cover .placeholder{'
-    'color:var(--muted);font-size:.85em;text-align:center;'
-    'line-height:1.4;padding:1em;'
-    '}'
-    '.card .info{padding:.9em .85em .85em;flex:1;display:flex;flex-direction:column}'
-    '.card .info .title{'
-    'font-size:.92em;font-weight:600;line-height:1.4;'
-    'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;'
-    'overflow:hidden;margin-bottom:.35em;'
-    '}'
-    '.card .info .author{font-size:.8em;color:var(--muted);margin-bottom:.5em;'
-    'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-    '.card .info .meta{display:flex;gap:.4em;align-items:center;margin-top:auto}'
-    '.card .badge{'
-    'font-size:.72em;padding:.15em .5em;border-radius:.3em;'
-    'color:#fff;font-weight:600;letter-spacing:.03em;'
-    '}'
-    '.badge.epub{background:var(--epub)}'
-    '.badge.pdf{background:var(--pdf)}'
-    '.badge.html{background:var(--html)}'
-    '.card .size{font-size:.75em;color:var(--muted);margin-left:auto}'
-    '.empty{text-align:center;color:var(--muted);padding:4em 1.5em}'
-    '.empty p{font-size:1.1em}'
+
+def _escape_attr(value):
+    return xml_escape(str(value), {'"': '&quot;'})
+
+STYLESHEET = THEME_STYLESHEET + (
+    'body{font-family:var(--font-ui);line-height:1.55;min-height:100dvh}'
+    '.site-header{border-bottom:1px solid var(--border);background:var(--surface)}'
+    '.header-inner{max-width:72rem;margin:0 auto;padding:2em 1.5em;'
+    'display:flex;align-items:center;justify-content:space-between;gap:1.5em}'
+    'h1{font-size:1.65em;line-height:1.3;margin:0 0 .3em;font-weight:600}'
+    '.sub{color:var(--muted);font-size:.9em;margin:0}'
+    '#theme-toggle{min-height:2.75em;border:1px solid var(--border);'
+    'background:var(--surface);color:var(--text);border-radius:.35em;'
+    'padding:.55em .9em;cursor:pointer;white-space:nowrap}'
+    '#theme-toggle:hover{background:var(--control-hover)}'
+    'main{max-width:72rem;margin:0 auto;padding:2em 1.5em 4em}'
+    '.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,11.5rem));'
+    'justify-content:start;gap:1.5em}'
+    '.card{height:100%;background:var(--surface);border:1px solid var(--border);'
+    'border-radius:.4em;overflow:hidden;display:flex;flex-direction:column;'
+    'text-decoration:none;color:inherit;transition:border-color .16s,background .16s}'
+    '.card:hover{border-color:var(--accent);background:var(--accent-soft)}'
+    '.cover{aspect-ratio:2/3;background:var(--surface-muted);'
+    'display:flex;align-items:center;justify-content:center;overflow:hidden;'
+    'border-bottom:1px solid var(--border)}'
+    '.cover img{width:100%;height:100%;object-fit:contain;display:block}'
+    '.placeholder{width:78%;height:84%;border:1px solid var(--border);'
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;'
+    'gap:.75em;color:var(--muted);font-family:var(--font-reading);'
+    'font-size:.88em;text-align:center;line-height:1.5;padding:1em}'
+    '.placeholder span{font-family:var(--font-ui);font-size:.72em;letter-spacing:.08em}'
+    '.info{padding:.85em;flex:1;display:flex;flex-direction:column;gap:.35em}'
+    '.title{font-size:.94em;font-weight:600;line-height:1.45;overflow-wrap:anywhere}'
+    '.author{font-size:.8em;color:var(--muted);overflow-wrap:anywhere}'
+    '.meta{display:flex;align-items:center;gap:.5em;margin-top:auto;padding-top:.45em;'
+    'font-size:.72em;color:var(--muted)}'
+    '.format{letter-spacing:.06em}'
+    '.size{margin-left:auto;font-variant-numeric:tabular-nums}'
+    '.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:5em 1em}'
+    '.empty p{margin:0}'
     '@media (max-width:600px){'
-    '.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:1em;padding:0 1em 2em}'
-    'header{padding:2em 1em 1em}'
-    'header h1{font-size:1.4em}'
+    '.header-inner{padding:1.5em 1em}'
+    'h1{font-size:1.4em}'
+    'main{padding:1.25em 1em 3em}'
+    '.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1em}'
     '}'
 )
 
@@ -102,27 +70,43 @@ PAGE_HTML = """\
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>书架 · EbookHack</title>
+<script>
+(function(){{var saved=localStorage.getItem('eb-theme');var dark=saved?saved==='dark':window.matchMedia('(prefers-color-scheme:dark)').matches;if(dark)document.documentElement.classList.add('dark');}})();
+</script>
 <style>
 {stylesheet}
 </style>
 </head>
 <body>
-<button id="theme-toggle" title="夜晚模式">🌙</button>
-<header>
-  <h1>📚 我的书架</h1>
-  <p class="sub">共 {count} 本书 · 由 EbookHack 生成</p>
+<header class="site-header">
+  <div class="header-inner">
+    <div>
+      <h1>我的书架</h1>
+      <p class="sub">共 {count} 本书 · 由 EbookHack 生成</p>
+    </div>
+    <button id="theme-toggle" type="button" aria-label="切换到深色模式">深色</button>
+  </div>
 </header>
-<div class="grid">
-{cards}
-</div>
+<main id="library">
+  <div class="grid">
+  {cards}
+  </div>
+</main>
 <script>
 (function(){{
   var root=document.documentElement;
-  if(localStorage.getItem('eb-theme')==='dark')root.classList.add('dark');
-  document.getElementById('theme-toggle').onclick=function(){{
+  var button=document.getElementById('theme-toggle');
+  function updateLabel(){{
+    var dark=root.classList.contains('dark');
+    button.textContent=dark?'浅色':'深色';
+    button.setAttribute('aria-label',dark?'切换到浅色模式':'切换到深色模式');
+  }}
+  button.onclick=function(){{
     var dark=root.classList.toggle('dark');
     localStorage.setItem('eb-theme',dark?'dark':'light');
+    updateLabel();
   }};
+  updateLabel();
 }})();
 </script>
 </body>
@@ -130,13 +114,13 @@ PAGE_HTML = """\
 """
 
 CARD_HTML = """\
-<a class="card" href="{href}" target="_blank" title="{title_attr}">
+<a class="card" href="{href}" target="_blank" rel="noopener" title="{title_attr}">
   <div class="cover">{cover_html}</div>
   <div class="info">
     <div class="title">{title}</div>
     <div class="author">{author}</div>
     <div class="meta">
-      <span class="badge {format_class}">{format_label}</span>
+      <span class="format">{format_label}</span>
       <span class="size">{size_label}</span>
     </div>
   </div>
@@ -251,8 +235,62 @@ def _find_cover_href(opf_text):
     return None
 
 
+class _HtmlMetadataParser(HTMLParser):
+    """Read the small metadata contract emitted by :class:`HtmlPublisher`."""
+
+    def __init__(self):
+        super().__init__()
+        self.in_title = False
+        self.title_parts = []
+        self.metadata = {}
+        self.is_reader = False
+        self.first_image = None
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == 'title':
+            self.in_title = True
+        elif tag == 'meta':
+            attributes = dict(attrs)
+            name = attributes.get('name', '').lower()
+            if name in {'author', 'cover'} and attributes.get('content'):
+                self.metadata[name] = attributes['content'].strip()
+        elif tag == 'div':
+            attributes = dict(attrs)
+            classes = attributes.get('class', '').split()
+            self.is_reader = self.is_reader or 'titlepage' in classes
+        elif tag == 'img' and self.first_image is None:
+            self.first_image = dict(attrs).get('src')
+
+    def handle_endtag(self, tag):
+        if tag.lower() == 'title':
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title_parts.append(data)
+
+    @property
+    def title(self):
+        return ''.join(self.title_parts).strip()
+
+
+def _local_html_asset(html_path, reference):
+    """Resolve a relative asset without allowing it to leave the book folder."""
+    parsed = urlparse(reference)
+    if parsed.scheme or parsed.netloc:
+        return None
+    book_dir = html_path.parent.resolve()
+    asset = (book_dir / unquote(parsed.path)).resolve()
+    try:
+        asset.relative_to(book_dir)
+    except ValueError:
+        return None
+    return asset if asset.is_file() else None
+
+
 def _extract_html_meta(path):
-    """Extract title and locate nearby cover image for HTML books."""
+    """Extract title, author, and an explicitly declared local cover."""
     meta = {
         'title': path.stem,
         'author': '参见书籍',
@@ -261,21 +299,41 @@ def _extract_html_meta(path):
         'size': path.stat().st_size,
     }
     try:
-        text = path.read_text(encoding='utf-8')
-        match = re.search(r'<title>(.*?)</title>', text)
-        if match:
-            meta['title'] = match.group(1).strip()
+        parser = _HtmlMetadataParser()
+        parser.feed(path.read_text(encoding='utf-8'))
+        meta['title'] = parser.title or meta['title']
+        meta['author'] = parser.metadata.get('author') or meta['author']
+
+        cover_ref = parser.metadata.get('cover')
+        if cover_ref:
+            cover_path = _local_html_asset(path, cover_ref)
+            if cover_path:
+                meta['cover_source'] = ('file', str(cover_path))
+        elif parser.is_reader and parser.first_image:
+            # Older EbookHack readers did not declare a cover, but their first
+            # document image follows the same cover rule as current exports.
+            cover_path = _local_html_asset(path, parser.first_image)
+            if cover_path:
+                meta['cover_source'] = ('file', str(cover_path))
     except Exception:
         pass
 
-    # Look for first image in sibling images/ directory
-    images_dir = path.parent / 'images'
-    if images_dir.is_dir():
-        for ext in ('.jpg', '.jpeg', '.png', '.webp', '.gif'):
-            candidates = sorted(images_dir.glob(f'*{ext}'))
-            if candidates:
-                meta['cover_source'] = ('file', str(candidates[0]))
-                break
+    # Compatibility for older exports: accept only an image actually named
+    # "cover".  Guessing the first image can put a random illustration on a book.
+    if 'cover_source' not in meta:
+        images_dir = path.parent / 'images'
+        if images_dir.is_dir():
+            cover = next(
+                (
+                    item for item in sorted(images_dir.iterdir())
+                    if item.is_file()
+                    and item.stem.lower() == 'cover'
+                    and item.suffix.lower() in {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+                ),
+                None,
+            )
+            if cover:
+                meta['cover_source'] = ('file', str(cover))
     return meta
 
 
@@ -323,20 +381,23 @@ def generate_bookshelf(books, output_path, source_dir=None):
     covers_dir.mkdir(parents=True, exist_ok=True)
 
     cards = []
-    for index, book in enumerate(books):
-        cover_filename = _materialize_cover(book, index, covers_dir)
+    for book in books:
+        cover_filename = _materialize_cover(book, covers_dir)
         cards.append(_render_card(book, cover_filename, covers_dir.name))
+    cards_html = '\n'.join(cards) or (
+        '<div class="empty" role="status"><p>书架还是空的。</p></div>'
+    )
 
     html = PAGE_HTML.format(
         stylesheet=STYLESHEET,
         count=len(books),
-        cards='\n'.join(cards),
+        cards=cards_html,
     )
     output_path.write_text(html, encoding='utf-8')
     return output_path
 
 
-def _materialize_cover(book, index, covers_dir):
+def _materialize_cover(book, covers_dir):
     """Ensure a cover image exists in *covers_dir* and return its filename.
 
     Returns ``None`` if no cover could be produced.
@@ -347,39 +408,47 @@ def _materialize_cover(book, index, covers_dir):
 
     kind = source[0]
     if kind == 'epub':
-        return _extract_epub_cover(source[1], source[2], index, covers_dir)
+        return _extract_epub_cover(
+            source[1], source[2], _cover_cache_stem(book), covers_dir,
+        )
     elif kind == 'file':
-        return _copy_file_cover(source[1], index, covers_dir)
+        return _copy_file_cover(
+            source[1], _cover_cache_stem(book), covers_dir,
+        )
     return None
 
 
-def _extract_epub_cover(epub_path, cover_href, index, covers_dir):
+def _cover_cache_stem(book):
+    """Return a stable cache key that cannot change when cards are reordered."""
+    path = str(Path(book['path']).resolve()).encode('utf-8')
+    return hashlib.sha256(path).hexdigest()[:16]
+
+
+def _extract_epub_cover(epub_path, cover_href, cache_stem, covers_dir):
     """Extract a cover image from an EPUB and save it to *covers_dir*."""
     try:
         with zipfile.ZipFile(epub_path, 'r') as zf:
             for name in zf.namelist():
                 if name == cover_href or name.endswith('/' + cover_href):
                     suffix = Path(name).suffix.lower() or '.jpg'
-                    dest_name = f'cover_{index}{suffix}'
+                    dest_name = f'cover-{cache_stem}{suffix}'
                     dest = covers_dir / dest_name
-                    if not dest.exists():
-                        dest.write_bytes(zf.read(name))
+                    dest.write_bytes(zf.read(name))
                     return dest_name
             return None
     except Exception:
         return None
 
 
-def _copy_file_cover(src_path, index, covers_dir):
+def _copy_file_cover(src_path, cache_stem, covers_dir):
     """Copy a cover image from the filesystem into *covers_dir*."""
     src = Path(src_path)
     if not src.is_file():
         return None
     suffix = src.suffix.lower() or '.jpg'
-    dest_name = f'cover_{index}{suffix}'
+    dest_name = f'cover-{cache_stem}{suffix}'
     dest = covers_dir / dest_name
-    if not dest.exists():
-        shutil.copyfile(src, dest)
+    shutil.copyfile(src, dest)
     return dest_name
 
 
@@ -392,8 +461,8 @@ def _render_card(book, cover_filename, covers_dir_name):
 
     if cover_filename:
         cover_html = (
-            f'<img src="{covers_dir_name}/{xml_escape(cover_filename)}" '
-            f'alt="{xml_escape(title)}" loading="lazy"/>'
+            f'<img src="{_escape_attr(covers_dir_name)}/{_escape_attr(cover_filename)}" '
+            f'alt="《{_escape_attr(title)}》封面" loading="lazy"/>'
         )
     else:
         display_title = title[:20] + '…' if len(title) > 20 else title
@@ -410,12 +479,11 @@ def _render_card(book, cover_filename, covers_dir_name):
         href = path
 
     return CARD_HTML.format(
-        href=xml_escape(href),
-        title_attr=xml_escape(title),
+        href=_escape_attr(href),
+        title_attr=_escape_attr(title),
         cover_html=cover_html,
         title=xml_escape(title),
         author=xml_escape(author),
-        format_class=fmt,
         format_label=fmt.upper(),
         size_label=display_size(book['size']),
     )

@@ -5,75 +5,104 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from ..models import ChapterKind
-from .common import atomic_output, validate_images
+from ..web_style import THEME_STYLESHEET
+from .common import atomic_output, cover_image_name, validate_images
 
 
-STYLESHEET = (
+STYLESHEET = THEME_STYLESHEET + (
     ':root{'
-    '--bg:#ffffff;--text:#1c1e21;--muted:#6f7580;'
-    '--panel:#fafafa;--border:#e5e5e5;'
-    '--link:#444444;--link-hover:#4468a8;--scene:#6f7580;'
-    '--missing-bg:#fff8e8;--missing-border:#c78b3b;--missing-text:#684817;'
+    '--missing-bg:#fff6dd;--missing-border:#ae7a2c;--missing-text:#594116;'
     '}'
     'html.dark{'
-    '--bg:#14171a;--text:#d8dade;--muted:#8b909a;'
-    '--panel:#1c2023;--border:#2b3035;'
-    '--link:#b9c0c9;--link-hover:#7fa0dd;--scene:#8b909a;'
-    '--missing-bg:#2a2418;--missing-border:#8a6d3b;--missing-text:#d9c9a4;'
+    '--missing-bg:#332b1b;--missing-border:#9b7b43;--missing-text:#ead8ad;'
     '}'
-    'html,body{margin:0;padding:0}'
-    'body{font-family:"Microsoft YaHei","PingFang SC",'
-    '"Noto Sans CJK SC","WenQuanYi Micro Hei",sans-serif;'
-    'line-height:1.9;color:var(--text);background:var(--bg)}'
-    'h1{text-align:center;font-size:1.7em;margin:.2em 0}'
-    'h2{text-align:center;margin:2.2em 0 1em}'
-    'h3{text-align:center;margin:1.8em 0 1em;font-size:1.15em}'
-    'p{text-indent:2em;margin:.5em 0}'
-    'p.scene{text-indent:0;text-align:center;letter-spacing:1em;'
-    'color:var(--scene)}'
-    'img{max-width:100%;display:block;margin:1.2em auto}'
-    'html.dark img{filter:brightness(.85)}'
-    '.titlepage{text-align:center;margin-top:12%}'
-    '.titlepage .author{margin:1em 0 2em;color:var(--muted)}'
-    '.titlepage .note{font-size:.85em;color:var(--muted)}'
+    'html{scroll-behavior:smooth}'
+    'body{font-family:var(--font-reading);line-height:1.75;min-height:100dvh}'
+    'h1,h2,h3{font-family:var(--font-ui);line-height:1.45}'
+    'h1{text-align:center;font-size:1.75em;margin:.4em 0}'
+    'h2{text-align:center;font-size:1.45em;margin:4em 0 1.5em;'
+    'scroll-margin-top:2em}'
+    'h3{text-align:center;font-size:1.12em;margin:3em 0 1.25em;'
+    'scroll-margin-top:2em}'
+    'p{text-indent:2em;margin:.65em 0}'
+    'p.scene{text-indent:0;text-align:center;letter-spacing:1em;color:var(--muted)}'
+    'img{max-width:100%;height:auto;display:block;margin:1.5em auto}'
+    'html.dark main img{filter:brightness(.88)}'
+    '.skip-link{position:fixed;left:1em;top:-5em;z-index:100;'
+    'padding:.7em 1em;background:var(--surface);color:var(--text);'
+    'border:1px solid var(--border);font-family:var(--font-ui)}'
+    '.skip-link:focus{top:1em}'
+    '.titlepage{min-height:calc(100dvh - 4em);display:flex;'
+    'flex-direction:column;align-items:center;justify-content:center;text-align:center}'
+    '.titlepage .book-cover{max-width:min(20rem,78vw);max-height:54dvh;'
+    'object-fit:contain;margin:0 auto 1.5em;box-shadow:0 8px 24px rgba(0,0,0,.16)}'
+    '.titlepage .author{font-family:var(--font-ui);text-indent:0;'
+    'margin:.5em 0 1.5em;color:var(--muted)}'
+    '.titlepage .note{font-family:var(--font-ui);text-indent:0;'
+    'font-size:.78em;line-height:1.7;color:var(--muted)}'
     '.missing{margin:2em auto;padding:1.2em 1.5em;max-width:34em;'
     'border:1px solid var(--missing-border);background:var(--missing-bg);'
-    'color:var(--missing-text)}'
+    'color:var(--missing-text);border-radius:.35em}'
     '.missing p{text-indent:0;text-align:center;margin:.4em 0}'
-    '/* 侧边栏目录 */'
-    '#toc-toggle{display:none;position:fixed;top:.6em;left:.6em;z-index:11;'
-    'border:1px solid var(--border);background:var(--bg);'
-    'border-radius:.3em;padding:.3em .6em;cursor:pointer;font-size:.9em}'
-    'aside.toc{position:fixed;left:0;top:0;width:260px;height:100vh;'
-    'overflow-y:auto;background:var(--panel);'
-    'border-right:1px solid var(--border);padding:1em 0;box-sizing:border-box}'
-    'aside.toc ul{list-style:none;margin:0;padding:0}'
-    'aside.toc .volume>strong{display:block;padding:.5em 1em;font-size:.95em;'
-    'cursor:pointer;user-select:none}'
-    'aside.toc .volume>strong::before{content:"▾ ";color:var(--muted)}'
-    'aside.toc .volume.collapsed>strong::before{content:"▸ "}'
-    'aside.toc .volume.collapsed ol{display:none}'
-    'aside.toc ol{list-style:none;margin:0;padding:0 0 .3em 1.4em}'
-    'aside.toc a{display:block;padding:.25em 1em .25em 0;color:var(--link);'
-    'text-decoration:none;font-size:.9em}'
-    'aside.toc a:hover{color:var(--link-hover)}'
-    'main{margin-left:260px}'
-    'main .content{max-width:46em;margin:0 auto;padding:2em 1.5em}'
-    '/* 阅读控制栏：字号 + 夜晚模式 */'
-    '.controls{position:fixed;right:1em;bottom:1em;display:flex;gap:.2em;'
-    'background:var(--panel);border:1px solid var(--border);'
-    'border-radius:2em;padding:.3em .5em;z-index:12;'
-    'box-shadow:0 2px 8px rgba(0,0,0,.15)}'
-    '.controls button{border:none;background:none;cursor:pointer;'
-    'font-size:1em;color:var(--text);padding:.2em .55em;border-radius:1em}'
-    '.controls button:hover{background:rgba(128,128,128,.18)}'
+    '#toc-toggle{display:none;position:fixed;top:.75em;left:.75em;z-index:40;'
+    'min-width:3.25em;min-height:2.75em;border:1px solid var(--border);'
+    'background:var(--surface);color:var(--text);border-radius:.35em;'
+    'padding:.55em .8em;cursor:pointer;font-family:var(--font-ui)}'
+    'aside.toc{position:fixed;left:0;top:0;width:17rem;height:100vh;height:100dvh;'
+    'overflow-y:auto;background:var(--surface);border-right:1px solid var(--border);'
+    'padding:1.25em 0;z-index:20;font-family:var(--font-ui)}'
+    '.toc-heading{padding:0 1.25em 1em;font-size:.82em;color:var(--muted);'
+    'letter-spacing:.08em}'
+    'aside.toc ul,aside.toc ol{list-style:none;margin:0;padding:0}'
+    '.volume-toggle{position:relative;width:100%;min-height:2.75em;'
+    'border:0;background:transparent;color:var(--text);text-align:left;'
+    'padding:.65em 2.2em .65em 1.25em;cursor:pointer;font-weight:600}'
+    '.volume-toggle::after{content:"";position:absolute;right:1.2em;top:1.05em;'
+    'width:.45em;height:.45em;border-right:1.5px solid var(--muted);'
+    'border-bottom:1.5px solid var(--muted);transform:rotate(45deg)}'
+    '.volume.collapsed .volume-toggle::after{top:1.2em;transform:rotate(-45deg)}'
+    '.volume.collapsed ol{display:none}'
+    'aside.toc ol{padding:0 0 .55em}'
+    'aside.toc a{display:block;padding:.55em 1.25em .55em 2.25em;'
+    'color:var(--muted);text-decoration:none;font-size:.88em;line-height:1.45}'
+    'aside.toc a:hover{color:var(--text);background:var(--control-hover)}'
+    'main{margin-left:17rem}'
+    'main .content{max-width:42em;margin:0 auto;padding:2em 2em 8em}'
+    '.controls{position:fixed;right:1em;bottom:1em;display:flex;gap:.25em;'
+    'background:var(--surface);border:1px solid var(--border);border-radius:.45em;'
+    'padding:.25em;z-index:30;font-family:var(--font-ui);'
+    'box-shadow:0 4px 16px rgba(0,0,0,.12)}'
+    '.controls button{min-width:2.75em;min-height:2.75em;border:0;'
+    'background:transparent;color:var(--text);padding:.55em .7em;'
+    'border-radius:.3em;cursor:pointer}'
+    '.controls button:hover{background:var(--control-hover)}'
     '@media (max-width:820px){'
-    'aside.toc{transform:translateX(-100%);transition:transform .2s;z-index:10}'
+    'aside.toc{transform:translateX(-100%);transition:transform .18s ease-out;'
+    'box-shadow:8px 0 24px rgba(0,0,0,.2)}'
     'aside.toc.open{transform:translateX(0)}'
     'main{margin-left:0}'
+    'main .content{padding:4.25em 1.15em 8em}'
     '#toc-toggle{display:block}'
+    '.titlepage{min-height:calc(100dvh - 8em)}'
+    '}'
+    '@media (max-width:420px){'
+    'aside.toc{width:min(17rem,86vw)}'
+    '.controls{right:.75em;bottom:.75em}'
     '}'
 )
+
+_THEME_BOOTSTRAP = (
+    '(function(){var root=document.documentElement;'
+    'var saved=localStorage.getItem("eb-theme");'
+    'var dark=saved?saved==="dark":window.matchMedia("(prefers-color-scheme:dark)").matches;'
+    'if(dark)root.classList.add("dark");'
+    'var size=Number(localStorage.getItem("eb-font")||18);'
+    'root.style.fontSize=Math.min(24,Math.max(16,size))+"px";})();'
+)
+
+
+def _escape_attr(value):
+    return escape(str(value), {'"': '&quot;'})
 
 
 class HtmlPublisher:
@@ -116,8 +145,14 @@ class HtmlPublisher:
     def _document(self, book):
         chapters, missing, images = book.statistics()
         missing_note = f' · {missing} 章缺失已标注' if missing else ''
+        cover_name = cover_image_name(book)
+        cover_html = (
+            f'<img class="book-cover" src="images/{_escape_attr(cover_name)}" '
+            f'alt="《{_escape_attr(book.title)}》封面"/>'
+        ) if cover_name else ''
         main = [
             '<div class="titlepage">'
+            f'{cover_html}'
             f'<h1>{escape(book.title)}</h1>'
             f'<p class="author">{escape(book.author)}</p>'
             f'<p class="note">共 {chapters} 章 · {len(book.volumes)} 卷 · '
@@ -128,9 +163,10 @@ class HtmlPublisher:
         sidebar = []
         for volume_index, volume in enumerate(book.volumes):
             sidebar.append(
-                f'<li class="volume"><strong '
-                "onclick=\"this.parentNode.classList.toggle('collapsed')\">"
-                f'{escape(volume.title)}</strong><ol>',
+                f'<li class="volume"><button class="volume-toggle" type="button" '
+                f'aria-expanded="true" aria-controls="toc-v{volume_index}">'
+                f'{escape(volume.title)}</button>'
+                f'<ol id="toc-v{volume_index}">',
             )
             for chapter_index, chapter in enumerate(volume.chapters):
                 title = chapter.title
@@ -154,50 +190,74 @@ class HtmlPublisher:
                 main.append(f'<h3 id="{anchor}">{escape(title)}</h3>')
                 main.append(self._chapter_html(chapter))
 
-        head_script = (
-            '<script>'
-            "if(localStorage.getItem('eb-theme')==='dark')"
-            "document.documentElement.classList.add('dark');"
-            'var _s=Number(localStorage.getItem("eb-font")||16);'
-            'document.documentElement.style.fontSize=_s+"px";'
-            '</script>'
-        )
+        head_script = '<script>' + _THEME_BOOTSTRAP + '</script>'
         tail_script = (
             '<script>'
-            'window.adjustFont=function(d){'
-            '_s=Math.min(22,Math.max(13,_s+d));'
-            'document.documentElement.style.fontSize=_s+"px";'
-            'localStorage.setItem("eb-font",String(_s));};'
-            'window.toggleTheme=function(){'
-            'var k=document.documentElement.classList.toggle("dark");'
-            'localStorage.setItem("eb-theme",k?"dark":"light");};'
+            '(function(){'
+            'var root=document.documentElement;'
+            'var toc=document.getElementById("toc");'
+            'var tocButton=document.getElementById("toc-toggle");'
+            'var themeButton=document.getElementById("theme-toggle");'
+            'var size=Number(localStorage.getItem("eb-font")||18);'
+            'function setToc(open){toc.classList.toggle("open",open);'
+            'tocButton.setAttribute("aria-expanded",String(open));}'
+            'function setTheme(dark){root.classList.toggle("dark",dark);'
+            'localStorage.setItem("eb-theme",dark?"dark":"light");'
+            'themeButton.textContent=dark?"浅色":"深色";'
+            'themeButton.setAttribute("aria-label",dark?"切换到浅色模式":"切换到深色模式");}'
+            'document.querySelectorAll(".volume-toggle").forEach(function(button){'
+            'button.addEventListener("click",function(){'
+            'var item=button.parentElement;var collapsed=item.classList.toggle("collapsed");'
+            'button.setAttribute("aria-expanded",String(!collapsed));});});'
+            'document.querySelectorAll(".toc a").forEach(function(link){'
+            'link.addEventListener("click",function(){setToc(false);});});'
+            'tocButton.addEventListener("click",function(){setToc(!toc.classList.contains("open"));});'
+            'document.querySelector("[data-font=smaller]").addEventListener("click",function(){'
+            'size=Math.max(16,size-1);root.style.fontSize=size+"px";'
+            'localStorage.setItem("eb-font",String(size));});'
+            'document.querySelector("[data-font=larger]").addEventListener("click",function(){'
+            'size=Math.min(24,size+1);root.style.fontSize=size+"px";'
+            'localStorage.setItem("eb-font",String(size));});'
+            'themeButton.addEventListener("click",function(){setTheme(!root.classList.contains("dark"));});'
+            'document.addEventListener("keydown",function(event){if(event.key==="Escape")setToc(false);});'
+            'setTheme(root.classList.contains("dark"));'
+            '})();'
             '</script>'
         )
         controls = (
-            '<div class="controls">'
-            '<button type="button" onclick="adjustFont(-1)" title="减小字号">A−</button>'
-            '<button type="button" onclick="adjustFont(1)" title="增大字号">A+</button>'
-            '<button type="button" onclick="toggleTheme()" title="夜晚模式">🌙</button>'
+            '<div class="controls" role="group" aria-label="阅读设置">'
+            '<button type="button" data-font="smaller" aria-label="减小字号">小</button>'
+            '<button type="button" data-font="larger" aria-label="增大字号">大</button>'
+            '<button id="theme-toggle" type="button" aria-label="切换到深色模式">深色</button>'
             '</div>'
+        )
+        cover_meta = (
+            f'<meta name="cover" content="images/{_escape_attr(cover_name)}"/>'
+            if cover_name else ''
         )
         return (
             '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8"/>'
             '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
+            f'<meta name="author" content="{_escape_attr(book.author)}"/>{cover_meta}'
             f'<title>{escape(book.title)}</title>'
             f'<style>{STYLESHEET}</style>{head_script}</head><body>'
-            '<button id="toc-toggle" '
-            "onclick=\"document.getElementById('toc').classList.toggle('open')\""
-            '>☰ 目录</button>'
-            '<aside class="toc" id="toc"><ul>'
+            '<a class="skip-link" href="#book-content">跳到正文</a>'
+            '<button id="toc-toggle" type="button" aria-controls="toc" '
+            'aria-expanded="false">目录</button>'
+            '<aside class="toc" id="toc" aria-label="书籍目录">'
+            '<div class="toc-heading">目录</div><ul>'
             f'{"".join(sidebar)}</ul></aside>'
-            f'<main><div class="content">{"".join(main)}</div></main>'
+            f'<main id="book-content"><div class="content">{"".join(main)}</div></main>'
             f'{controls}{tail_script}</body></html>\n'
         )
 
     @staticmethod
     def _chapter_html(chapter):
         def image(name):
-            return f'<img src="images/{escape(name)}" alt=""/>'
+            return (
+                f'<img src="images/{_escape_attr(name)}" '
+                f'alt="{_escape_attr(chapter.title)}插图" loading="lazy"/>'
+            )
 
         if chapter.kind == ChapterKind.MISSING:
             return (

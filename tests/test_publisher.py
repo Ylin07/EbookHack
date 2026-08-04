@@ -267,18 +267,44 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('<style>', content)
             # 侧边栏目录：可折叠卷 + 固定面板 + 移动端开关
             self.assertIn('class="toc"', content)
-            self.assertIn("onclick=\"this.parentNode.classList.toggle('collapsed')\"", content)
+            self.assertIn('class="volume-toggle"', content)
+            self.assertIn('aria-expanded="true"', content)
             self.assertIn('id="toc-toggle"', content)
-            # 正文容器居中 + 黑体字体
+            # 正文容器居中 + 阅读字体
             self.assertIn('<div class="content">', content)
-            self.assertIn('Microsoft YaHei', content)
+            self.assertIn('Noto Serif CJK SC', content)
             # 字号调节 + 夜晚模式：CSS 变量、控制栏、localStorage 持久化
             self.assertIn('var(--bg)', content)
             self.assertIn('html.dark', content)
-            self.assertIn('adjustFont', content)
-            self.assertIn('toggleTheme', content)
+            self.assertIn('data-font="smaller"', content)
+            self.assertIn('id="theme-toggle"', content)
             self.assertIn('localStorage', content)
             self.assertIn('class="controls"', content)
+
+    def test_html_declares_and_displays_the_real_cover(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            cover = temporary / 'real-cover.jpg'
+            self.make_image(cover)
+            output = temporary / 'book.html'
+            book = Book(
+                '7', '带封面的书', '作者名',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['real-cover.jpg']),
+                    Chapter.text_chapter('1', '第一章', '正文'),
+                ])],
+            )
+
+            HtmlPublisher().publish(book, output, temporary)
+            content = output.read_text(encoding='utf-8')
+
+            self.assertIn('<meta name="author" content="作者名"/>', content)
+            self.assertIn(
+                '<meta name="cover" content="images/real-cover.jpg"/>',
+                content,
+            )
+            self.assertIn('class="book-cover"', content)
+            self.assertIn('alt="《带封面的书》封面"', content)
 
     def test_missing_required_image_prevents_html_output(self):
         with tempfile.TemporaryDirectory() as temporary:
