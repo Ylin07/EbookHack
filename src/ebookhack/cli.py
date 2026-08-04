@@ -42,10 +42,6 @@ def build_parser(defaults=None):
 
     commands.add_parser('list', help='列出已缓存的书')
 
-    gui = commands.add_parser('gui', help='启动本地网页界面')
-    gui.add_argument('--port', type=int, default=8000, help='监听端口（默认 8000）')
-    gui.add_argument('--no-browser', action='store_true', help='不自动打开浏览器')
-
     page = commands.add_parser('page', help='单页 → TXT')
     page.add_argument('url')
     page.add_argument('-o', help='输出文件（缺省 output/out.txt）')

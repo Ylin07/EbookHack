@@ -187,9 +187,15 @@ class PdfPublisher:
         image_dir = Path(image_dir)
         validate_images(book, image_dir, 'PDF')
         font_name, _ = resolve_pdf_font(self.font_path)
+        image_count = len(book.image_names())
+        image_progress = None
+        if on_progress:
+            image_progress = lambda done, _: on_progress(
+                done, image_count + 1,
+            )
         with tempfile.TemporaryDirectory() as temporary_images:
             prepared = self._prepare_images(
-                book, image_dir, Path(temporary_images), on_progress,
+                book, image_dir, Path(temporary_images), image_progress,
             )
             styles = self._styles(font_name)
             story = self._story(book, styles, prepared)
@@ -203,6 +209,8 @@ class PdfPublisher:
                 raise
             except Exception as exc:
                 raise DownloadError(f'PDF 生成失败: {exc}') from exc
+        if on_progress:
+            on_progress(image_count + 1, image_count + 1)
         return output_path
 
     def _prepare_images(self, book, image_dir, temp_dir, on_progress=None):

@@ -59,19 +59,43 @@ def html_package_path(cache, file_name):
     return cache.output_path(Path(file_name).stem) / file_name
 
 
+def _publish(
+    runtime, book, output_path, image_dir, file_format, pdf_font=None,
+    quiet=False,
+):
+    publisher = runtime.publisher_for(file_format, pdf_font)
+    if file_format != 'pdf':
+        return publisher.publish(book, output_path, image_dir)
+
+    image_count = len(book.image_names())
+    progress = ProgressUI(
+        image_count + 1, quiet=quiet,
+        label='打包', unit='步', style='ui.package',
+    )
+
+    def update(done, total):
+        detail = 'PDF 已生成' if done == total else f'图片 {done}/{total - 1}'
+        progress.set_progress(done, detail)
+
+    try:
+        return publisher.publish(
+            book, output_path, image_dir, on_progress=update,
+        )
+    except Exception:
+        progress.item_failed()
+        raise
+    finally:
+        progress.done()
+
+
 def _publish_and_report(
-    runtime, book, args, output_path, started, summary, progress=None,
+    runtime, book, args, output_path, started, summary,
 ):
     if not args.quiet and summary:
         stage('打包', summary)
-    on_progress = None
-    if progress is not None:
-        on_progress = lambda done, total: progress.activity(
-            f'打包 {done}/{total}',
-        )
-    output = runtime.publisher_for(args.format, args.pdf_font).publish(
-        book, output_path, runtime.cache.image_dir(args.nid),
-        on_progress=on_progress,
+    output = _publish(
+        runtime, book, output_path, runtime.cache.image_dir(args.nid),
+        args.format, args.pdf_font, args.quiet,
     )
     stage(
         '完成',
@@ -107,12 +131,6 @@ def command_list(runtime, args):
     stage('书库', f'共 {len(books)} 本书已缓存')
     for novel_id, name, pages, images in books:
         detail(f'{novel_id} · {name} · 页面 {pages} 个 · 图片 {images} 张')
-
-
-def command_gui(runtime, args):
-    from .gui import serve
-
-    serve(port=args.port, open_browser=not args.no_browser)
 
 
 def command_page(runtime, args):
@@ -156,7 +174,7 @@ def command_chapter(runtime, args):
     if not args.quiet:
         _, _, image_count = book.statistics()
         summary = f'{format_name} · 1 章 · {image_count} 张插图'
-    _publish_and_report(runtime, book, args, output, started, summary, progress)
+    _publish_and_report(runtime, book, args, output, started, summary)
 
 
 def run_book(
@@ -166,9 +184,8 @@ def run_book(
 ):
     """Download and publish one book; returns ``(output_path, result)``.
 
-    Shared by the CLI and the web GUI. ``progress`` is any object with the
-    ProgressUI interface; ``on_plan`` receives the prepared BookPlan before
-    the download starts (used for catalog reporting).
+    ``progress`` is any object with the ProgressUI interface; ``on_plan``
+    receives the prepared BookPlan before the download starts.
     """
     catalog = runtime.site.catalog(novel_id)
     selected = (
@@ -208,14 +225,9 @@ def run_book(
         html_package_path(runtime.cache, output_name)
         if file_format == 'html' else runtime.cache.output_path(output_name)
     )
-    on_progress = None
-    if progress is not None:
-        on_progress = lambda done, total: progress.activity(
-            f'打包 {done}/{total}',
-        )
-    output_path = runtime.publisher_for(file_format, pdf_font).publish(
-        result.book, output_path, runtime.cache.image_dir(novel_id),
-        on_progress=on_progress,
+    output_path = _publish(
+        runtime, result.book, output_path, runtime.cache.image_dir(novel_id),
+        file_format, pdf_font, quiet,
     )
     return output_path, result
 
@@ -280,7 +292,6 @@ def _report_partial_failures(failures):
 COMMANDS = {
     'clear': command_clear,
     'list': command_list,
-    'gui': command_gui,
     'page': command_page,
     'chapter': command_chapter,
     'book': command_book,

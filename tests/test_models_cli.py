@@ -229,6 +229,16 @@ class ProgressUITests(unittest.TestCase):
         self.assertIn('bright_red', progress.spinner_column.finished_text)
         progress.done()
 
+    def test_packaging_progress_uses_its_own_label(self):
+        stream = io.StringIO()
+        progress = ProgressUI(
+            total=4, console=self.console(stream), label='打包', unit='步',
+        )
+        progress.set_progress(4)
+        progress.done()
+        self.assertIn('打包', stream.getvalue())
+        self.assertIn('4/4 步', stream.getvalue())
+
     def test_quiet_progress_writes_nothing(self):
         stream = io.StringIO()
         progress = ProgressUI(

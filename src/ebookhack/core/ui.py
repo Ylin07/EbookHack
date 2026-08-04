@@ -71,10 +71,15 @@ def detail(message, *, style='ui.muted', console=None):
 class ProgressUI:
     """One compact progress row with a short optional secondary status."""
 
-    def __init__(self, total=None, console=None, quiet=False):
+    def __init__(
+        self, total=None, console=None, quiet=False,
+        label='下载', unit='个条目', style='ui.download',
+    ):
         self.console = console or CONSOLE
         self.total = total
         self.quiet = quiet
+        self.label = label
+        self.unit = unit
         self.succeeded = 0
         self.failed = 0
         self._lock = threading.Lock()
@@ -87,7 +92,7 @@ class ProgressUI:
         if total is None:
             columns = (
                 self.spinner_column,
-                TextColumn('[ui.download]{task.description}'),
+                TextColumn(f'[{style}]{{task.description}}'),
                 TextColumn('[ui.muted]第 {task.completed:.0f} 页'),
                 TimeElapsedColumn(),
                 TextColumn('[ui.muted]{task.fields[detail]}'),
@@ -102,7 +107,7 @@ class ProgressUI:
             )
             columns = (
                 self.spinner_column,
-                TextColumn('[ui.download]{task.description}'),
+                TextColumn(f'[{style}]{{task.description}}'),
                 self.bar_column,
                 MofNCompleteColumn(),
                 TimeRemainingColumn(elapsed_when_finished=True),
@@ -118,7 +123,7 @@ class ProgressUI:
             disable=not self.interactive,
         )
         self.progress.start()
-        self.task_id = self.progress.add_task('下载', total=total, detail='')
+        self.task_id = self.progress.add_task(label, total=total, detail='')
 
     def item_done(self):
         with self._lock:
@@ -149,6 +154,13 @@ class ProgressUI:
         with self._lock:
             self.progress.update(self.task_id, detail=message)
 
+    def set_progress(self, completed, detail=''):
+        with self._lock:
+            self.succeeded = completed
+            self.progress.update(
+                self.task_id, completed=completed, detail=detail,
+            )
+
     def page(self, cid, page):
         with self._lock:
             if self.interactive:
@@ -176,6 +188,7 @@ class ProgressUI:
             self.progress.stop()
             if not self.interactive and not self.quiet and self.total is not None:
                 stage(
-                    '下载', f'{self.succeeded + self.failed}/{self.total} 个条目',
+                    self.label,
+                    f'{self.succeeded + self.failed}/{self.total} {self.unit}',
                     console=self.console,
                 )

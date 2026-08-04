@@ -188,7 +188,10 @@ class PdfTests(unittest.TestCase):
                 book, output, temporary,
                 on_progress=lambda done, total: progress.append((done, total)),
             )
-            self.assertEqual(progress, [(1, 3), (2, 3), (3, 3)])
+            self.assertEqual(
+                progress,
+                [(1, 4), (2, 4), (3, 4), (4, 4)],
+            )
 
     def test_explicit_missing_font_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
