@@ -129,6 +129,10 @@ class _ReadingDocument(BaseDocTemplate):
             self.width,
             self.height,
             id='reading-frame',
+            leftPadding=0,
+            rightPadding=0,
+            topPadding=0,
+            bottomPadding=0,
         )
         self.addPageTemplates(PageTemplate(
             id='reading-page', frames=[frame], onPage=self._draw_page,
@@ -244,11 +248,8 @@ class PdfPublisher:
         story = []
         cover = self._cover_image(book, prepared)
         if cover is not None:
-            story.append(Spacer(1, 16 * mm))
-            story.append(cover)
-            story.append(Spacer(1, 14 * mm))
-        else:
-            story.append(Spacer(1, 42 * mm))
+            story.extend([cover, PageBreak()])
+        story.append(Spacer(1, 42 * mm))
         story.append(Paragraph(escape(book.title), styles['title']))
         story.append(Spacer(1, 8 * mm))
         story.append(Paragraph(escape(book.author), styles['author']))
@@ -287,13 +288,10 @@ class PdfPublisher:
         name = cover_image_name(book)
         if name is None:
             return None
-        image = self._image(prepared[name])
-        max_height = 130 * mm
-        if image.drawHeight > max_height:
-            scale = max_height / image.drawHeight
-            image.drawWidth *= scale
-            image.drawHeight = max_height
-        return image
+        return self._image(
+            prepared[name], max_height=CONTENT_HEIGHT,
+            allow_upscale=True, spacing=0,
+        )
 
     def _append_chapter(self, story, chapter, styles, prepared):
         if chapter.kind == ChapterKind.MISSING:
@@ -321,21 +319,23 @@ class PdfPublisher:
                 story.append(Paragraph(escape(block), style))
 
     @staticmethod
-    def _image(path):
+    def _image(
+        path, max_height=CONTENT_HEIGHT - 35 * mm,
+        allow_upscale=False, spacing=4 * mm,
+    ):
         try:
             image = Image(str(path))
-            max_width = CONTENT_WIDTH
-            max_height = CONTENT_HEIGHT - 35 * mm
             scale = min(
-                max_width / image.imageWidth,
+                CONTENT_WIDTH / image.imageWidth,
                 max_height / image.imageHeight,
-                1.0,
             )
+            if not allow_upscale:
+                scale = min(scale, 1.0)
             image.drawWidth = image.imageWidth * scale
             image.drawHeight = image.imageHeight * scale
             image.hAlign = 'CENTER'
-            image.spaceBefore = 4 * mm
-            image.spaceAfter = 4 * mm
+            image.spaceBefore = spacing
+            image.spaceAfter = spacing
             return image
         except Exception as exc:
             raise DownloadError(f'PDF 无法读取图片 {path.name}: {exc}') from exc

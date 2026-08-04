@@ -15,7 +15,12 @@ from ebookhack.errors import DownloadError  # noqa: E402
 from ebookhack.models import Book, Chapter, Volume  # noqa: E402
 from ebookhack.publishers.epub import EpubPublisher  # noqa: E402
 from ebookhack.publishers.html import HtmlPublisher  # noqa: E402
-from ebookhack.publishers.pdf import PdfPublisher, prepare_pdf_image  # noqa: E402
+from ebookhack.publishers.pdf import (  # noqa: E402
+    CONTENT_HEIGHT,
+    CONTENT_WIDTH,
+    PdfPublisher,
+    prepare_pdf_image,
+)
 
 
 class EpubTests(unittest.TestCase):
@@ -169,6 +174,25 @@ class PdfTests(unittest.TestCase):
             with PillowImage.open(target) as prepared:
                 self.assertLessEqual(prepared.width, 900)
             self.assertLess(target.stat().st_size, source.stat().st_size)
+
+    def test_pdf_cover_fills_its_own_page(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            source = temporary / 'cover.jpg'
+            PillowImage.new('RGB', (240, 360), 'white').save(source, 'JPEG')
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['cover.jpg']),
+                ])],
+            )
+
+            cover = PdfPublisher()._cover_image(book, {'cover.jpg': source})
+
+            self.assertGreater(cover.drawWidth, cover.imageWidth)
+            self.assertLessEqual(cover.drawWidth, CONTENT_WIDTH)
+            self.assertLessEqual(cover.drawHeight, CONTENT_HEIGHT)
+            self.assertEqual((cover.spaceBefore, cover.spaceAfter), (0, 0))
 
     def test_pdf_reports_image_prepare_progress(self):
         with tempfile.TemporaryDirectory() as temporary:
