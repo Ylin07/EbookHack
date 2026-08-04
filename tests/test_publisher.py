@@ -270,6 +270,10 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('class="volume-toggle"', content)
             self.assertIn('aria-expanded="true"', content)
             self.assertIn('id="toc-toggle"', content)
+            self.assertIn('id="toc-resizer"', content)
+            self.assertIn('role="separator"', content)
+            self.assertIn('scrollbar-width:none', content)
+            self.assertIn('aside.toc::-webkit-scrollbar', content)
             # 正文容器居中 + 阅读字体
             self.assertIn('<div class="content">', content)
             self.assertIn('Noto Serif CJK SC', content)
@@ -284,6 +288,13 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('(orientation:landscape)', content)
             self.assertIn('.controls{top:.75em;bottom:auto}', content)
             self.assertIn('max-width:min(20rem,100%)', content)
+            self.assertIn('--toc-width', content)
+            self.assertIn('eb-toc-width', content)
+            self.assertIn('setPointerCapture', content)
+            self.assertIn('requestAnimationFrame', content)
+            self.assertIn('content-visibility:auto', content)
+            self.assertIn('<section class="chapter">', content)
+            self.assertNotIn('root.style.fontSize', content)
 
     def test_html_declares_and_displays_the_real_cover(self):
         with tempfile.TemporaryDirectory() as temporary:
