@@ -173,13 +173,14 @@ class PdfTests(unittest.TestCase):
     def test_pdf_reports_image_prepare_progress(self):
         with tempfile.TemporaryDirectory() as temporary:
             temporary = Path(temporary)
-            image_path = temporary / 'cover.jpg'
-            self.make_image(image_path)
+            images = ['cover-1.jpg', 'cover-2.jpg', 'cover-3.jpg']
+            for name in images:
+                self.make_image(temporary / name)
             output = temporary / 'book.pdf'
             book = Book(
                 '7', '测试书', '作者',
                 [Volume('卷一', [
-                    Chapter.illustration('0', '插图', ['cover.jpg']),
+                    Chapter.illustration('0', '插图', images),
                 ])],
             )
             progress = []
@@ -187,7 +188,7 @@ class PdfTests(unittest.TestCase):
                 book, output, temporary,
                 on_progress=lambda done, total: progress.append((done, total)),
             )
-            self.assertEqual(progress, [(1, 1)])
+            self.assertEqual(progress, [(1, 3), (2, 3), (3, 3)])
 
     def test_explicit_missing_font_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:

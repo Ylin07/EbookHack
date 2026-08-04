@@ -1,8 +1,10 @@
 """A5 PDF publisher with Chinese typography, TOC, bookmarks, and images."""
 
 import hashlib
+import os
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -40,6 +42,7 @@ CONTENT_HEIGHT = PAGE_HEIGHT - PAGE_MARGIN * 2
 # A5 内容区约 157mm 宽；150dpi 下约 930px，2 倍安全余量内无损。
 MAX_IMAGE_SIZE_PX = 900
 JPEG_QUALITY = 85
+PDF_IMAGE_WORKERS = min(8, os.cpu_count() or 1)
 
 
 FONT_CANDIDATES = (
@@ -204,17 +207,27 @@ class PdfPublisher:
 
     def _prepare_images(self, book, image_dir, temp_dir, on_progress=None):
         names = book.image_names()
-        prepared = {}
-        for index, name in enumerate(names):
-            if on_progress:
-                on_progress(index + 1, len(names))
+        if not names:
+            return {}
+
+        def prepare(name):
+            self._checkpoint()
+            target = temp_dir / name
             try:
-                prepare_pdf_image(image_dir / name, temp_dir / name)
+                prepare_pdf_image(image_dir / name, target)
             except Exception as exc:
                 raise DownloadError(
                     f'PDF 无法处理图片 {name}: {exc}',
                 ) from exc
-            prepared[name] = temp_dir / name
+            return name, target
+
+        prepared = {}
+        workers = min(PDF_IMAGE_WORKERS, len(names))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            for index, (name, target) in enumerate(executor.map(prepare, names), 1):
+                prepared[name] = target
+                if on_progress:
+                    on_progress(index, len(names))
         return prepared
 
     def _story(self, book, styles, prepared):
