@@ -21,6 +21,38 @@ from ebookhack.publishers.pdf import (  # noqa: E402
     PdfPublisher,
     prepare_pdf_image,
 )
+from ebookhack.publishers.txt import TxtPublisher  # noqa: E402
+
+
+class TxtTests(unittest.TestCase):
+    def test_txt_keeps_structure_inline_images_and_missing_chapters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            output = temporary / 'book.txt'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['cover.jpg']),
+                    Chapter.text_chapter(
+                        '1', '第一章',
+                        '第一段[[IMG:inline.jpg]]第二段',
+                    ),
+                    Chapter.missing('2', '第二章', '站点当前不可下载。'),
+                ])],
+            )
+
+            result = TxtPublisher().publish(
+                book, output, temporary / 'missing-images',
+            )
+
+            self.assertEqual(result, output.resolve())
+            self.assertEqual(
+                output.read_text(encoding='utf-8'),
+                '《测试书》\n\n作者：作者\n\n卷一\n\n插图\n\n【插图】\n\n'
+                '第一章\n\n第一段\n\n【插图】\n\n第二段\n\n'
+                '第二章（缺失）\n\n【本章节缺失：站点当前不可下载。】\n',
+            )
+            self.assertFalse(list(temporary.glob('*.part-*')))
 
 
 class EpubTests(unittest.TestCase):

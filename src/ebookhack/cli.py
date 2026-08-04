@@ -55,13 +55,13 @@ def build_parser(defaults=None):
         f'页面请求间隔秒 (默认 {1 / defaults.page_rate:.2f} '
         f'→ {defaults.page_rate:.0f}/秒)'
     )
-    chapter = commands.add_parser('chapter', help='单章 → EPUB/PDF')
+    chapter = commands.add_parser('chapter', help='单章 → TXT/EPUB/PDF/HTML')
     chapter.add_argument('nid', type=positive_int)
     chapter.add_argument('cid', type=positive_int)
     chapter.add_argument('-o')
     chapter.add_argument('-t')
     chapter.add_argument(
-        '-f', '--format', choices=['epub', 'pdf', 'html'], default='epub',
+        '-f', '--format', choices=['txt', 'epub', 'pdf', 'html'], default='epub',
         help='输出格式（默认 epub）',
     )
     chapter.add_argument('--pdf-font', help='PDF 使用的中文 TTF/TTC 字体文件')
@@ -75,7 +75,7 @@ def build_parser(defaults=None):
     )
 
     book = commands.add_parser(
-        'book', help='整本/全部缓存书籍 → EPUB/PDF/HTML',
+        'book', help='整本/全部缓存书籍 → TXT/EPUB/PDF/HTML',
     )
     book.add_argument(
         'nid', type=book_target,
@@ -85,7 +85,7 @@ def build_parser(defaults=None):
     book.add_argument('-t')
     book.add_argument('-a')
     book.add_argument(
-        '-f', '--format', choices=['epub', 'pdf', 'html'], default='epub',
+        '-f', '--format', choices=['txt', 'epub', 'pdf', 'html'], default='epub',
         help='输出格式（默认 epub）',
     )
     book.add_argument('--pdf-font', help='PDF 使用的中文 TTF/TTC 字体文件')

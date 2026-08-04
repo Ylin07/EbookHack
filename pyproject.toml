@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ebookhack"
 version = "0.6.0"
-description = "Download Linovelib novels as TXT, EPUB, or PDF"
+description = "Download Linovelib novels as TXT, EPUB, PDF, or HTML"
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = [

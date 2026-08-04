@@ -1,6 +1,6 @@
 # linovel 哔哩轻小说下载工具
 
-从 linovelib.com 下载小说章节/整本，生成 TXT、EPUB 或 PDF（含卷首插图与正文插图）。
+从 linovelib.com 下载小说章节/整本，生成 TXT、EPUB、PDF 或 HTML。
 下载期间支持键盘暂停、继续和安全退出。
 
 ## 安装
@@ -65,12 +65,19 @@ python linovel.py book 204 -f pdf --pdf-font C:\Windows\Fonts\Deng.ttf
 # 生成浏览器阅读的 HTML（输出为 <书名>/ 文件夹：html + images/）
 python linovel.py book 204 -f html
 
+# 生成单个 UTF-8 TXT（插图在原位置标记为“【插图】”）
+python linovel.py book 204 -f txt
+
 # 将所有已缓存书籍批量导出为 HTML（复用缓存并补齐缺失内容）
 python linovel.py book all -f html
+
+# 将所有已缓存书籍批量导出为 TXT
+python linovel.py book all -f txt
 
 # 单章下载
 python linovel.py chapter 204 22520 -t "第一章 拜入师门" -o 第一章.epub
 python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f pdf
+python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f txt
 
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
@@ -78,7 +85,7 @@ python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.t
 ```
 
 参数：`-t 书名/章节名`、`-a 作者`、`-o 输出文件`、`-v 卷范围`、
-`-f epub|pdf|html`、`--pdf-font 字体文件`。
+`-f txt|epub|pdf|html`、`--pdf-font 字体文件`。
 - 三种粒度：整本（`book` 不带 `-v`）/ 卷（`book -v`）/ 章（`chapter`）
 - 卷号按目录页顺序 1 起算（卷 0 也占一个序号）
 - 单卷输出以卷名命名，多卷以书名+范围命名；书名作者不传则自动从页面提取
@@ -210,6 +217,7 @@ EbookHack/
 │   │   └── assets.py          # 全书共享的图片下载池
 │   ├── publishers/
 │   │   ├── common.py          # 图片校验与原子输出
+│   │   ├── txt.py             # UTF-8 纯文本与插图位置标记
 │   │   ├── epub.py            # EPUB 3 渲染
 │   │   ├── html.py            # 浏览器阅读 HTML（含目录与插图）
 │   │   └── pdf.py             # A5 PDF、目录、书签与中文字体
@@ -219,7 +227,7 @@ EbookHack/
 
 运行时数据流为 `CLI → DownloadService → LinovelibClient → Book → Publisher`。
 各命令通过 `ApplicationRuntime` 获得独立的配置、暂停控制器和 HTTP 客户端；导入模块不会
-创建连接池或修改全局并发数。站点解析、下载业务和 EPUB/PDF 渲染之间只传递明确的数据模型。
+创建连接池或修改全局并发数。站点解析、下载业务和各格式渲染之间只传递明确的数据模型。
 
 运行测试：
 
@@ -236,6 +244,7 @@ python -m unittest discover -s tests -v
 | `DownloadService` | 章节分页、并发调度、完整性保护和结构化结果 |
 | `AssetDownloader` | 下载并复用正文插图和卷首插图缓存 |
 | `Book / Volume / Chapter` | 下载层与发布层之间的显式领域数据 |
+| `TxtPublisher` | 生成 UTF-8 纯文本，保留卷章结构、插图位置和缺失说明 |
 | `EpubPublisher` | 标准库生成 EPUB（manifest/spine、nav/NCX 双目录、封面图、黑体 CSS） |
 | `HtmlPublisher` | 生成浏览器阅读 HTML（目录锚点、原位置插图） |
 | `PdfPublisher` | 生成可搜索的 A5 PDF、目录、书签、页码和嵌入字体 |

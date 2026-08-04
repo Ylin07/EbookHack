@@ -20,6 +20,9 @@ class ArchitectureTests(unittest.TestCase):
             try:
                 self.assertIsNot(runtime_a.control, runtime_b.control)
                 self.assertIsNot(runtime_a.fetcher, runtime_b.fetcher)
+                self.assertIs(
+                    runtime_a.publisher_for('txt'), runtime_a.txt_publisher,
+                )
                 runtime_a.control.cancel()
                 self.assertFalse(runtime_b.control.cancelled)
             finally:
