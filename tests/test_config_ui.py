@@ -102,22 +102,6 @@ class CommandConfigTests(unittest.TestCase):
                 command_config(runtime, args)
             show_mock.assert_called_once()
 
-    def test_missing_textual_raises_instead_of_fallback(self):
-        from types import SimpleNamespace
-
-        from ebookhack.commands import command_config
-
-        with tempfile.TemporaryDirectory() as temporary:
-            runtime = SimpleNamespace(cache=type(
-                'C', (), {'root': Path(temporary)})(),
-            )
-            args = SimpleNamespace(show=False, reset=False)
-            with patch('ebookhack.commands.sys.stdin') as stdin, patch.dict(
-                'sys.modules', {'ebookhack.config_tui': None},
-            ):
-                stdin.isatty.return_value = True
-                with self.assertRaisesRegex(ValueError, 'Textual'):
-                    command_config(runtime, args)
 
 
 if __name__ == '__main__':

@@ -444,13 +444,8 @@ def command_config(runtime, args):
                 '或直接编辑 config.json',
             )
             return
-        try:
-            from .config_tui import run_config_tui
-        except ImportError as exc:
-            raise ValueError(
-                '交互式配置需要 Textual；请运行 pip install -e ".[tui]"'
-                '（或使用 config --show / config --reset）',
-            ) from exc
+        from .config_tui import run_config_tui
+
         run_config_tui(config_path)
 
 

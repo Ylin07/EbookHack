@@ -1,4 +1,0 @@
-# 可选：Textual 全屏配置界面（linovel config 交互模式需要）
-# 安装：pip install -r requirements-tui.txt
--r requirements.txt
-textual>=8.0

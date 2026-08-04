@@ -11,20 +11,12 @@
 ## 安装
 
 ```bash
-pip install -e .            # 基础安装（Python 3.9+）
-pip install -e ".[tui]"     # 额外安装 Textual 全屏配置界面（可选）
-```
-
-不使用打包安装时，也可直接用 requirements 文件安装：
-
-```bash
-pip install -r requirements.txt        # 主依赖
-pip install -r requirements-tui.txt    # 主依赖 + Textual（可选）
+pip install -e .                    # 安装（Python 3.9+，含 Textual TUI）
+pip install -r requirements.txt     # 不使用打包安装时，用 requirements 安装
 ```
 
 需要 Python 3.9+，不再依赖系统 curl。安装后可使用 `linovel` 命令，
-也可直接运行源码入口 `python linovel.py`。`linovel config` 的交互式
-配置依赖 `tui` extra，未安装时会提示先执行 `pip install -e ".[tui]"`。
+也可直接运行源码入口 `python linovel.py`。
 
 ## 用法
 
@@ -247,10 +239,9 @@ python linovel.py config --show     # 只显示配置文件内容与生效配置
 python linovel.py config --reset    # 删除 config.json，恢复全部默认
 ```
 
-`config` 使用 [Textual](https://textual.textualize.io/) 全屏界面
-（需要 `pip install -e ".[tui]"`）：来源/格式/速率下拉选择、并发数字输入、
-保存与取消按钮、状态反馈。保存前只写入与默认不同的键。
-无真实终端时自动降级为提示。
+`config` 使用 [Textual](https://textual.textualize.io/) 全屏界面：
+来源/格式/速率下拉选择、并发数字输入、保存与取消按钮、状态反馈。
+保存前只写入与默认不同的键。无真实终端时自动降级为提示。
 
 ## 注意事项
 
@@ -289,7 +280,7 @@ EbookHack/
 │   ├── commands.py            # book/chapter/page/clear/config 命令编排
 │   ├── config.py              # 单次运行的不可变下载配置
 │   ├── config_ui.py           # config.json 查看与重置（config --show/--reset）
-│   ├── config_tui.py          # config.json 全屏 TUI（Textual，可选依赖）
+│   ├── config_tui.py          # config.json 全屏 TUI（Textual）
 │   ├── models.py              # Book/Volume/Chapter 领域模型
 │   ├── errors.py              # 分层应用异常
 │   ├── runtime.py             # 显式创建和释放各层依赖
