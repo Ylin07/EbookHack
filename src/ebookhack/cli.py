@@ -316,9 +316,9 @@ def _main_search(args, config):
         pace=config.get('pace'),
     )
     book_args = argparse.Namespace(
-        nid=book_id, source=source, volumes=None, format=args.format,
-        pdf_font=None, allow_partial=False, output=None, title=None,
-        author=None, quiet=False, debug=False,
+        cmd='book', nid=book_id, source=source, volumes=None,
+        format=args.format, pdf_font=None, allow_partial=False,
+        output=None, title=None, author=None, quiet=False, debug=False,
     )
     from .commands import _command_single_book
 

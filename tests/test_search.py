@@ -47,10 +47,13 @@ class ParseBookUrlTests(unittest.TestCase):
 
 
 class SearchAppTests(unittest.IsolatedAsyncioTestCase):
-    async def test_parse_then_confirm_returns_result(self):
+    def make_app(self):
         from ebookhack.search_tui import SearchApp
 
-        app = SearchApp()
+        return SearchApp(lookup=lambda source, book_id: ('测试书名', '测试作者'))
+
+    async def test_parse_then_confirm_returns_result(self):
+        app = self.make_app()
         async with app.run_test(size=(90, 20)) as pilot:
             from textual.widgets import Input
 
@@ -60,17 +63,18 @@ class SearchAppTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             await pilot.click('#parse')
             await pilot.pause()
+            await pilot.pause()  # 等待书名 worker 完成
             hint = app.query_one('#hint')
-            self.assertIn('wenku8', str(hint.render()))
-            self.assertIn('13', str(hint.render()))
+            text = str(hint.render())
+            self.assertIn('wenku8', text)
+            self.assertIn('13', text)
+            self.assertIn('测试书名', text)
             await pilot.click('#parse')  # 再次确认 → 退出
 
         self.assertEqual(app.result, ('wenku8', '13'))
 
     async def test_invalid_url_shows_error_and_stays(self):
-        from ebookhack.search_tui import SearchApp
-
-        app = SearchApp()
+        app = self.make_app()
         async with app.run_test(size=(90, 20)) as pilot:
             from textual.widgets import Input
 
@@ -86,9 +90,7 @@ class SearchAppTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(app.result)
 
     async def test_enter_submits_then_confirm_exits(self):
-        from ebookhack.search_tui import SearchApp
-
-        app = SearchApp()
+        app = self.make_app()
         async with app.run_test(size=(90, 20)) as pilot:
             from textual.widgets import Input
 
