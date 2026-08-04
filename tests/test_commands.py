@@ -10,8 +10,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.cli import build_parser  # noqa: E402
-from ebookhack.commands import command_book, command_list, run_book  # noqa: E402
+from ebookhack.commands import (  # noqa: E402
+    command_book,
+    command_clear,
+    command_list,
+    run_book,
+)
 from ebookhack.config import DownloadSettings  # noqa: E402
+from ebookhack.core.cache import CacheStore  # noqa: E402
 from ebookhack.errors import DownloadError  # noqa: E402
 from ebookhack.models import (  # noqa: E402
     Book,
@@ -80,6 +86,78 @@ class FakePublisher:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text('fake', encoding='utf-8')
         return output_path
+
+
+class CommandClearTests(unittest.TestCase):
+    @staticmethod
+    def make_runtime(root):
+        return SimpleNamespace(cache=CacheStore(root))
+
+    @staticmethod
+    def seed(store):
+        store.ensure_book('7')
+        store.name_book_dirs('7', '测试书')
+        (store.page_dir('7') / '1.html').write_bytes(b'x' * 1200)
+        (store.image_dir('7') / '1.jpg').write_bytes(b'x' * 5200)
+
+    def test_clear_without_target_does_nothing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            self.seed(runtime.cache)
+            args = build_parser().parse_args(['clear'])
+
+            command_clear(runtime, args)
+
+            self.assertTrue(runtime.cache.page_dir('7').exists())
+            self.assertTrue(runtime.cache.image_dir('7').exists())
+
+    def test_bulk_clear_requires_yes_after_preview(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = self.make_runtime(Path(temporary))
+            self.seed(runtime.cache)
+            args = build_parser().parse_args(['clear', 'pages'])
+
+            with self.assertRaisesRegex(ValueError, '--yes'):
+                command_clear(runtime, args)
+
+            self.assertTrue(runtime.cache.page_dir('7').exists())
+
+    def test_dry_run_and_confirmed_clear_stay_inside_cache(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = self.make_runtime(root)
+            self.seed(runtime.cache)
+            sentinel = root / 'source.txt'
+            sentinel.write_text('keep', encoding='utf-8')
+            output = root / 'output' / 'book.txt'
+            output.parent.mkdir()
+            output.write_text('keep', encoding='utf-8')
+
+            preview = build_parser().parse_args(['clear', 'all', '--dry-run'])
+            command_clear(runtime, preview)
+            self.assertTrue(runtime.cache.page_dir('7').exists())
+
+            confirmed = build_parser().parse_args(['clear', 'all', '--yes'])
+            command_clear(runtime, confirmed)
+
+            self.assertFalse(runtime.cache.page_dir('7').exists())
+            self.assertFalse(runtime.cache.image_dir('7').exists())
+            self.assertTrue(sentinel.is_file())
+            self.assertTrue(output.is_file())
+
+    def test_cache_layer_rejects_arbitrary_clear_target(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = CacheStore(root)
+            sentinel = root / 'source.txt'
+            sentinel.write_text('keep', encoding='utf-8')
+
+            with self.assertRaisesRegex(ValueError, '不允许清理'):
+                store.clear(['root'])
+            with self.assertRaisesRegex(ValueError, '无效的小说 ID'):
+                store.clear_book('../output')
+
+            self.assertTrue(sentinel.is_file())
 
 
 class CommandBookTests(unittest.TestCase):

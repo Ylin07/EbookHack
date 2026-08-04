@@ -38,8 +38,9 @@ from ebookhack.models import Book, Chapter, Volume  # noqa: E402
 class StorageTests(unittest.TestCase):
     def test_cache_is_isolated_by_novel(self):
         store = CacheStore(Path('root'))
-        self.assertEqual(store.pages, Path('root/cache/pages'))
-        self.assertEqual(store.images, Path('root/cache/images'))
+        root = Path('root').resolve()
+        self.assertEqual(store.pages, root / 'cache/pages')
+        self.assertEqual(store.images, root / 'cache/images')
         self.assertNotEqual(store.page_dir('1'), store.page_dir('2'))
         self.assertNotEqual(store.image_dir('1'), store.image_dir('2'))
 
@@ -102,7 +103,7 @@ class StorageTests(unittest.TestCase):
             store.name_book_dirs('7', '测试书')
             store.ensure_book('9')
 
-            self.assertEqual(store.clear_book('7'), 2)
+            self.assertEqual(store.clear_book('7').groups, 2)
             self.assertFalse((store.pages / '7-测试书').exists())
             self.assertFalse((store.images / '7-测试书').exists())
             self.assertTrue((store.pages / '9').exists())
@@ -144,6 +145,14 @@ class CliTests(unittest.TestCase):
         self.assertEqual(args.nid, 'all')
         self.assertEqual(args.format, 'html')
         self.assertEqual(book_target('ALL'), 'all')
+
+    def test_clear_accepts_only_cache_targets_and_book_ids(self):
+        parser = build_parser()
+        args = parser.parse_args(['clear', '204', '--dry-run'])
+        self.assertEqual(args.what, ['204'])
+        self.assertTrue(args.dry_run)
+        with self.assertRaises(SystemExit):
+            parser.parse_args(['clear', 'root', '--yes'])
 
     def test_whole_book_default_name_has_no_none_volume(self):
         self.assertEqual(book_output_name('测试书'), '测试书.epub')

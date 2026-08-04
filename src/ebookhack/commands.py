@@ -106,22 +106,53 @@ def _publish_and_report(
 
 
 def command_clear(runtime, args):
-    what = args.what
-    if what and all(part.isdigit() for part in what):
-        for novel_id in what:
-            removed = runtime.cache.clear_book(novel_id)
-            if removed:
-                stage('缓存', f'已清除小说 {novel_id} 的 {removed} 个缓存目录')
-            else:
-                stage('缓存', f'小说 {novel_id} 无缓存')
+    targets = args.what
+    if not targets:
+        stage('提示', '未指定清理目标，未删除任何文件')
+        detail('用法：clear <小说ID>；全量清理使用 clear all --yes')
         return
-    names = what or ('pages', 'images')
-    for name, count in runtime.cache.clear(names).items():
-        if count is None:
-            stage('缓存', f'跳过 cache/{name}/（不存在）')
-        else:
-            stage('缓存', f'已清空 cache/{name}/（{count} 个缓存分组/文件）')
-    stage('完成', '缓存已清空，下次运行将重新抓取全部内容。')
+
+    novel_ids = [target for target in targets if target.isdigit()]
+    kinds = [target for target in targets if not target.isdigit()]
+    if novel_ids and kinds:
+        raise ValueError('小说 ID 不能与 pages、images 或 all 混合清理')
+
+    if novel_ids:
+        for novel_id in dict.fromkeys(novel_ids):
+            summary = runtime.cache.clear_book(novel_id, dry_run=True)
+            _report_clear_summary(f'小说 {novel_id}', summary)
+            if not args.dry_run and summary.groups:
+                runtime.cache.clear_book(novel_id)
+        action = '预览完成，未删除任何文件' if args.dry_run else '指定书籍缓存已清理'
+        stage('完成', action)
+        return
+
+    if 'all' in kinds:
+        if len(kinds) != 1:
+            raise ValueError('all 不能与 pages 或 images 同时使用')
+        kinds = ['pages', 'images']
+    else:
+        kinds = list(dict.fromkeys(kinds))
+
+    preview = runtime.cache.clear(kinds, dry_run=True)
+    for kind, summary in preview.items():
+        _report_clear_summary(f'cache/{kind}', summary)
+    if args.dry_run:
+        stage('完成', '预览完成，未删除任何文件')
+        return
+    if not args.yes:
+        raise ValueError('全量清理未执行；确认预览后请添加 --yes')
+
+    runtime.cache.clear(kinds)
+    stage('完成', '缓存已清空，下次运行将重新抓取相关内容。')
+
+
+def _report_clear_summary(label, summary):
+    stage(
+        '缓存',
+        f'{label} · {summary.groups} 个缓存组 · {summary.files} 个文件 · '
+        f'{display_size(summary.bytes)}',
+    )
 
 
 def command_list(runtime, args):
