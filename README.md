@@ -1,0 +1,214 @@
+# linovel 哔哩轻小说下载工具
+
+从 linovelib.com 下载小说章节/整本，生成 TXT、EPUB 或 PDF（含卷首插图与正文插图）。
+下载期间支持键盘暂停、继续和安全退出。
+
+## 安装
+
+```bash
+pip install -e .
+```
+
+需要 Python 3.8+，不再依赖系统 curl。安装后可使用 `linovel` 命令，
+也可直接运行源码入口 `python linovel.py`。
+
+## 用法
+
+```bash
+# 整本下载（自动提取书名/作者，含插图）
+python linovel.py book 204
+
+# 按卷/卷范围分段生成
+python linovel.py book 204 -v 2            # 只导出第 2 卷 → 落第骑士英雄谭 2.epub
+python linovel.py book 204 -v 2-5          # 第 2~5 卷合并 → 落第骑士英雄谭-第2-5卷.epub
+python linovel.py book 204 -v 2,4-6        # 多选混合（卷号按目录顺序 1~N）
+
+# 站点明确缺失的章节会在目录原位置生成“章节缺失”说明页
+# --allow-partial 仅用于接受临时下载失败，并同样在原位置生成说明页
+python linovel.py book 204 --allow-partial
+
+# 显示顺序恢复出的隐藏章节及真实 ID（默认静默，仅报告无法恢复的章节）
+python linovel.py book 204 --debug
+
+# 脚本/自动化模式：仅显示警告、错误和最终输出
+python linovel.py book 204 --quiet
+
+# 生成适合阅读的 A5 PDF（含目录、书签、页码和原位置插图）
+python linovel.py book 204 --format pdf
+python linovel.py book 204 -v 2-5 -f pdf
+
+# 可选：指定 PDF 使用的中文 TTF/TTC 字体
+python linovel.py book 204 -f pdf --pdf-font C:\Windows\Fonts\Deng.ttf
+
+# 生成浏览器阅读的 HTML（输出为 <书名>/ 文件夹：html + images/）
+python linovel.py book 204 -f html
+
+# 单章下载
+python linovel.py chapter 204 22520 -t "第一章 拜入师门" -o 第一章.epub
+python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f pdf
+
+# 单页提取纯文本
+python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
+```
+
+参数：`-t 书名/章节名`、`-a 作者`、`-o 输出文件`、`-v 卷范围`、
+`-f epub|pdf|html`、`--pdf-font 字体文件`。
+- 三种粒度：整本（`book` 不带 `-v`）/ 卷（`book -v`）/ 章（`chapter`）
+- 卷号按目录页顺序 1 起算（卷 0 也占一个序号）
+- 单卷输出以卷名命名，多卷以书名+范围命名；书名作者不传则自动从页面提取
+- **输出默认到 `output/` 目录**；传 `-o` 则精确使用指定路径
+
+```bash
+python linovel.py clear              # 清空缓存（cache/pages/ + cache/images/）
+python linovel.py clear pages        # 只清页面缓存
+```
+
+## 完整性保护
+
+- 目录中的 `javascript:cid(0)` 会沿上一章节最终页的 `nextpage` 恢复真实 ID
+  （nextpage 为站点自身导航，恢复后不再额外校验标题）；
+  无法恢复时才保留原目录位置并生成缺失说明页
+- 任一正文页或图片下载失败时默认停止打包，并保留缓存供直接重试
+- 只有显式传入 `--allow-partial` 才接受下载失败，并在原位置标注
+- EPUB/PDF 使用临时文件完成打包后再原子替换，不会留下半成品
+
+## PDF 阅读版
+
+PDF 默认使用 A5 页面和适合中文长文阅读的行距（正文启用孤行/寡行控制），正文保持可搜索、
+可复制。每卷和章节会生成目录项与阅读器书签，页脚显示书名（超长自动省略）和页码；
+正文插图保持网页中的原始位置，卷首插图按原顺序排版，第一张插图章节图作为封面，
+缺失章节使用醒目的说明框标注。
+
+图片在打包时自动缩放重编码（最长边 900px、JPEG 质量 85），PDF 体积约为原始图片的
+三分之一，打包耗时也更短；打包进度显示在动态进度条上。
+
+程序会自动寻找 Windows、Linux 或 macOS 的常见中文字体并嵌入 PDF（含 Windows 宋体
+simsun）。找不到可用字体时使用 ReportLab 的中文 CID 字体；如需固定字形，可通过
+`--pdf-font` 指定 TTF/TTC 文件。
+PDF 与 EPUB 使用相同的完整性规则，缺少任何必要图片时不会生成残缺文件。
+
+## 进度显示
+
+终端输出使用 Rich，以蓝色目录、青紫进度、黄色打包/警告、绿色完成和红色失败区分语义。
+TTY 中只显示一条低密度动态进度：进度条、完成数和剩余时间；下载插图时追加简短子状态，
+服务器限流（403/429）或请求重试时显示等待秒数和重试次数（图片通道退避上限 15 秒，
+页面通道 60 秒）。
+速度、百分比、成功/失败计数和长章节名不会挤进主进度行。失败详情在进度结束后统一显示一次。
+重定向到文件时会自动降级为无 ANSI 控制符的文本日志，状态仍由文字标签表达。
+
+默认日志在动态进度之外只显示任务摘要：书名/作者/ID、选中卷和条目数、缓存页面和
+图片数量、打包章节/插图统计，以及最终文件路径、大小和总耗时。成功恢复隐藏章节保持
+静默；`--debug` 显示其真实 ID，`--quiet` 则关闭普通摘要和进度。
+
+### 暂停与退出
+
+在交互式终端运行 `book` 或 `chapter` 命令时无需按 Enter：
+
+- `P`：暂停；再次按 `P` 继续
+- `Q`：安全退出，取消尚未开始的任务并保留缓存
+- `Ctrl+C`：中断并执行相同的缓存清理流程
+
+暂停会立即阻止新页面、图片请求及缓存解析继续推进。为了不破坏正在写入的缓存，
+已经发出的单个网络响应会先完成，然后工作线程进入暂停。退出后重新运行原命令即可续传。
+标准输入被重定向或不是真实终端时，快捷键监听会自动关闭。
+
+## 速度与并发
+
+**HTTPX 持久连接池 + 令牌桶双通道**：正文页默认 **5 请求/秒**（间隔 0.20 秒）、
+图片约 **15 请求/秒**（间隔约 0.07 秒）。默认使用 4 个章节线程和全书共享的 6 个图片线程；
+TCP/TLS
+连接会被复用，不再为每个请求启动 curl 进程。可调：
+
+```bash
+python linovel.py book 204 -d 0.05 --img-delay 0.02  # 更快（页面 20/s, 图片 50/s）
+python linovel.py book 204 -d 0.5 --img-delay 0.2    # 保守（反爬敏感时）
+```
+
+- 限速：令牌桶精确控制全局速率，并发只重叠网络等待、不产生请求突刺
+- 限流窗口：403/429 时按站点 `Retry-After`（或内置退避）冻结对应通道并回到基线速率，
+  页面通道在无限流时段自动爬升（上限 15 请求/秒）；页面退避上限 30 秒、图片 15 秒
+- 章节流水线：一章先以页面通道满速抓完所有页，再批量并发下载图片，
+  页面下载不再被单页图片阻塞
+- 正文页与图片走独立限速器（CDN 远比主站宽容）
+- 403/429 会触发全通道退避；连接/读取超时采用三次渐进短重试，避免单页卡住数分钟
+- 所有插图任务共用一个图片池，避免嵌套线程膨胀
+- 章节间并行；章节内分页串行（页数靠「下一页」动态发现）
+- 插图完成后按页内顺序还原
+
+## 缓存与断点续传
+
+`cache/pages/<小说ID>-<书名>/`（章节页 HTML）、`cache/images/<小说ID>-<书名>/`（图片）为
+隔离缓存目录，默认位于当前工作目录。书名在目录页/正文解析出后写入目录名（单卷下载时用卷名），
+书名未知前暂用 `cache/pages/<小说ID>/`，随后自动重命名；再次运行时自动复用已有命名目录。
+图片文件名包含 URL 哈希，避免不同章节或小说相互覆盖。
+**中断后重新运行同一条命令即续传**，已下载的内容秒过。
+
+## 注意事项
+
+1. 网站反爬敏感：遇大量 403 / 重试变多时调低 `--workers`、调大 `--delay`
+2. 不要开两个进程跑同一本书（两个进程同时写同一缓存文件有风险）
+3. 图片 CDN（readpai.com）有防盗链，必须带 Referer（工具已内置）
+4. 工具固定请求明文响应（`Accept-Encoding: identity`），规避站点异常压缩流
+5. 中文 Windows 下重定向输出默认 GBK，标题里的「・」等字符会崩——工具已内置 UTF-8 强制
+6. 内容版权归原作者与网站所有，本工具仅用于个人离线阅读
+
+## 项目结构
+
+```text
+EbookHack/
+├── linovel.py                 # 源码目录启动器
+├── pyproject.toml             # 包配置、依赖和 linovel 命令入口
+├── cache/                     # 统一运行缓存（自动生成、Git 忽略）
+│   ├── pages/<小说ID>-<书名>/
+│   └── images/<小说ID>-<书名>/
+├── src/ebookhack/
+│   ├── cli.py                 # 参数解析、快捷键与进程退出码
+│   ├── commands.py            # book/chapter/page/clear 命令编排
+│   ├── config.py              # 单次运行的不可变下载配置
+│   ├── models.py              # Book/Volume/Chapter 领域模型
+│   ├── errors.py              # 分层应用异常
+│   ├── runtime.py             # 显式创建和释放各层依赖
+│   ├── core/                  # 基础设施
+│   │   ├── cache.py           # 路径、缓存读写、命名目录与文件名安全
+│   │   ├── control.py         # P/Q 热键、线程暂停门与安全退出
+│   │   ├── network.py         # HTTP/1.1 连接池、限速、超时与重试
+│   │   └── ui.py              # Rich 终端主题、阶段信息与低密度进度
+│   ├── site/
+│   │   └── linovelib.py       # 站点 URL、HTML 解析与隐藏章节恢复
+│   ├── services/
+│   │   ├── downloader.py      # 书籍下载流水线与章节并发
+│   │   └── assets.py          # 全书共享的图片下载池
+│   ├── publishers/
+│   │   ├── common.py          # 图片校验与原子输出
+│   │   ├── epub.py            # EPUB 3 渲染
+│   │   ├── html.py            # 浏览器阅读 HTML（含目录与插图）
+│   │   └── pdf.py             # A5 PDF、目录、书签与中文字体
+│   └── __main__.py            # python -m ebookhack 入口
+└── tests/                     # 按站点/服务/发布器/基础设施分层测试
+```
+
+运行时数据流为 `CLI → DownloadService → LinovelibClient → Book → Publisher`。
+各命令通过 `ApplicationRuntime` 获得独立的配置、暂停控制器和 HTTP 客户端；导入模块不会
+创建连接池或修改全局并发数。站点解析、下载业务和 EPUB/PDF 渲染之间只传递明确的数据模型。
+
+运行测试：
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## 主要模块
+
+| 模块/类型 | 作用 |
+|---|---|
+| `HttpFetcher` | HTTP/1.1 持久连接池、流式原子下载与分类重试 |
+| `LinovelibClient` | 目录、正文解析和顺序恢复隐藏章节 |
+| `DownloadService` | 章节分页、并发调度、完整性保护和结构化结果 |
+| `AssetDownloader` | 下载并复用正文插图和卷首插图缓存 |
+| `Book / Volume / Chapter` | 下载层与发布层之间的显式领域数据 |
+| `EpubPublisher` | 标准库生成 EPUB（manifest/spine、nav/NCX 双目录） |
+| `HtmlPublisher` | 生成浏览器阅读 HTML（目录锚点、原位置插图） |
+| `PdfPublisher` | 生成可搜索的 A5 PDF、目录、书签、页码和嵌入字体 |
+| `ApplicationRuntime` | 组装并管理一次命令所需的全部有状态依赖 |
+| `ProgressUI` | Rich 低密度进度 UI（TTY 动态 / 纯文本日志自适应） |
+| `CacheStore` | 路径、按小说 ID/书名管理页面与图片缓存 |

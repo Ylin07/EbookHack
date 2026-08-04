@@ -1,0 +1,172 @@
+"""Project paths, cache operations, and safe output names."""
+
+import hashlib
+import os
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import urlsplit
+
+PAGE_MIN_SIZE = 1000
+IMAGE_MIN_SIZE = 5000
+
+_INVALID_FILENAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_WINDOWS_RESERVED = {
+    'CON', 'PRN', 'AUX', 'NUL',
+    *(f'COM{i}' for i in range(1, 10)),
+    *(f'LPT{i}' for i in range(1, 10)),
+}
+
+
+def safe_filename(name, fallback='untitled'):
+    """Return a cross-platform-safe file name without changing its extension."""
+    value = _INVALID_FILENAME.sub('_', str(name)).strip().rstrip('. ')
+    if not value:
+        value = fallback
+    stem = value.split('.', 1)[0].upper()
+    if stem in _WINDOWS_RESERVED:
+        value = f'_{value}'
+    return value
+
+
+def image_cache_name(url):
+    """Generate a stable collision-resistant name for an image URL."""
+    path = urlsplit(url).path
+    base = safe_filename(os.path.basename(path), 'image')
+    base = re.sub(r'[^A-Za-z0-9._-]', '_', base)
+    digest = hashlib.sha256(url.encode('utf-8')).hexdigest()[:16]
+    return f'{digest}-{base}'
+
+
+class CacheStore:
+    """Own every runtime path and cache operation for one application root.
+
+    Cache directories are ``<novel id>`` at first, and become
+    ``<novel id>-<book title>`` once the title is known; existing named
+    directories are discovered and reused on later runs.
+    """
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self._named = {}
+        self._scan_named_dirs()
+
+    @classmethod
+    def from_cwd(cls):
+        return cls(Path.cwd().resolve())
+
+    @property
+    def cache(self):
+        return self.root / 'cache'
+
+    @property
+    def pages(self):
+        return self.cache / 'pages'
+
+    @property
+    def images(self):
+        return self.cache / 'images'
+
+    @property
+    def output(self):
+        return self.root / 'output'
+
+    def page_dir(self, novel_id):
+        """Cache page directory for a novel, preferring a named one."""
+        return self._resolve(self.pages, novel_id)
+
+    def image_dir(self, novel_id):
+        """Cache image directory for a novel, preferring a named one."""
+        return self._resolve(self.images, novel_id)
+
+    def _scan_named_dirs(self):
+        """Map novel ids to existing ``<id>-<title>`` cache directories."""
+        for base in (self.pages, self.images):
+            if not base.is_dir():
+                continue
+            for child in base.iterdir():
+                if not child.is_dir():
+                    continue
+                novel_id, sep, title = child.name.partition('-')
+                if sep and novel_id.isdigit() and title:
+                    self._named.setdefault(novel_id, {})[base.name] = child.name
+
+    def _resolve(self, base, novel_id):
+        """Return the cache directory for a novel, preferring a named one."""
+        named = self._named.get(str(novel_id), {}).get(base.name)
+        return base / named if named else base / str(novel_id)
+
+    @staticmethod
+    def complete(path, min_size=PAGE_MIN_SIZE):
+        path = Path(path)
+        return path.is_file() and path.stat().st_size > min_size
+
+    @staticmethod
+    def read_text(path):
+        return Path(path).read_text(encoding='utf-8')
+
+    @staticmethod
+    def invalidate(path):
+        path = Path(path)
+        if path.is_file():
+            path.unlink()
+
+    def ensure_book(self, novel_id):
+        self.page_dir(novel_id).mkdir(parents=True, exist_ok=True)
+        self.image_dir(novel_id).mkdir(parents=True, exist_ok=True)
+
+    def name_book_dirs(self, novel_id, title):
+        """Rename bare id dirs to ``<id>-<safe title>`` once the title is known."""
+        safe = safe_filename(title)
+        for base in (self.pages, self.images):
+            current = base / str(novel_id)
+            target = base / f'{novel_id}-{safe}'
+            if target.exists() or not current.is_dir():
+                continue
+            current.rename(target)
+            self._named.setdefault(str(novel_id), {})[base.name] = target.name
+
+    def catalog_path(self, novel_id):
+        return self.page_dir(novel_id) / 'catalog.html'
+
+    def chapter_page_path(self, novel_id, chapter_id, page):
+        return self.page_dir(novel_id) / f'{chapter_id}_{page}.html'
+
+    def illustration_page_path(self, novel_id, chapter_id):
+        return self.page_dir(novel_id) / f'illu_{chapter_id}.html'
+
+    def image_path(self, novel_id, name):
+        return self.image_dir(novel_id) / name
+
+    def output_path(self, name):
+        self.output.mkdir(parents=True, exist_ok=True)
+        return self.output / name
+
+    def statistics(self, novel_id):
+        page_dir = self.page_dir(novel_id)
+        image_dir = self.image_dir(novel_id)
+        pages = sum(
+            1 for path in page_dir.glob('*.html') if self.complete(path)
+        ) if page_dir.exists() else 0
+        images = sum(
+            1 for path in image_dir.iterdir()
+            if path.is_file() and '.part-' not in path.name
+            and self.complete(path, IMAGE_MIN_SIZE)
+        ) if image_dir.exists() else 0
+        return pages, images
+
+    def clear(self, names):
+        cleared = {}
+        for name in names:
+            directory = getattr(self, name)
+            if not directory.is_dir():
+                cleared[name] = None
+                continue
+            children = list(directory.iterdir())
+            for child in children:
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+            cleared[name] = len(children)
+        return cleared

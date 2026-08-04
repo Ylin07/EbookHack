@@ -1,0 +1,235 @@
+import sys
+import tempfile
+import unittest
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from PIL import Image as PillowImage
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+
+from ebookhack.errors import DownloadError  # noqa: E402
+from ebookhack.models import Book, Chapter, Volume  # noqa: E402
+from ebookhack.publishers.epub import EpubPublisher  # noqa: E402
+from ebookhack.publishers.html import HtmlPublisher  # noqa: E402
+from ebookhack.publishers.pdf import PdfPublisher, prepare_pdf_image  # noqa: E402
+
+
+class EpubTests(unittest.TestCase):
+    def test_epub_has_titlepage_manifest_spine_and_modified_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.epub'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [Chapter.text_chapter('1', '第一章', '正文')])],
+            )
+            EpubPublisher().publish(book, output, temporary)
+
+            with zipfile.ZipFile(output) as archive:
+                self.assertIsNone(archive.testzip())
+                first = archive.infolist()[0]
+                self.assertEqual(first.filename, 'mimetype')
+                self.assertEqual(first.compress_type, zipfile.ZIP_STORED)
+                opf = archive.read('OEBPS/content.opf').decode('utf-8')
+
+            self.assertIn('id="titlepage" href="titlepage.xhtml"', opf)
+            self.assertIn('<itemref idref="titlepage"/>', opf)
+            self.assertIn('property="dcterms:modified"', opf)
+            ET.fromstring(opf)
+
+    def test_missing_required_image_prevents_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.epub'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.text_chapter('1', '第一章', '[[IMG:missing.jpg]]'),
+                ])],
+            )
+            with self.assertRaises(DownloadError):
+                EpubPublisher().publish(book, output, temporary)
+            self.assertFalse(output.exists())
+
+    def test_missing_chapter_has_toc_marker_and_explanation_page(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.epub'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.text_chapter('1', '第一章', '正文'),
+                    Chapter.missing('missing_1', '第二章', '站点当前不可下载。'),
+                ])],
+            )
+            EpubPublisher().publish(book, output, temporary)
+
+            with zipfile.ZipFile(output) as archive:
+                nav = archive.read('OEBPS/nav.xhtml').decode('utf-8')
+                page = archive.read('OEBPS/chap_missing_1.xhtml').decode('utf-8')
+                titlepage = archive.read('OEBPS/titlepage.xhtml').decode('utf-8')
+
+            self.assertIn('第二章（缺失）', nav)
+            self.assertIn('本章节缺失', page)
+            self.assertIn('站点当前不可下载。', page)
+            self.assertIn('1 章缺失已标注', titlepage)
+
+
+class PdfTests(unittest.TestCase):
+    @staticmethod
+    def make_image(path):
+        image = PillowImage.effect_noise((640, 480), 100).convert('L')
+        image.save(path, format='JPEG', quality=88)
+
+    def test_pdf_has_pages_outline_text_and_inline_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            image_path = temporary / 'inline.jpg'
+            self.make_image(image_path)
+            output = temporary / 'book.pdf'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['inline.jpg']),
+                    Chapter.text_chapter(
+                        '1', '第一章', '第一段\n[[IMG:inline.jpg]]\n第二段',
+                    ),
+                    Chapter.missing('missing_1', '第二章', '站点当前不可下载。'),
+                ])],
+            )
+
+            PdfPublisher().publish(book, output, temporary)
+            content = output.read_bytes()
+
+            self.assertTrue(content.startswith(b'%PDF-'))
+            self.assertIn(b'/Outlines', content)
+            self.assertGreater(output.stat().st_size, 10_000)
+            self.assertFalse(list(temporary.glob('*.part-*')))
+
+    def test_missing_required_image_prevents_pdf_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.pdf'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.text_chapter('1', '第一章', '[[IMG:missing.jpg]]'),
+                ])],
+            )
+            with self.assertRaises(DownloadError):
+                PdfPublisher().publish(book, output, temporary)
+            self.assertFalse(output.exists())
+
+    def test_pdf_images_are_resized_and_recompressed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            source = temporary / 'big.jpg'
+            PillowImage.new('RGB', (2400, 1200), 'white').save(
+                source, 'JPEG', quality=95,
+            )
+            target = temporary / 'prepared.jpg'
+
+            prepare_pdf_image(source, target)
+
+            with PillowImage.open(target) as prepared:
+                self.assertLessEqual(prepared.width, 900)
+            self.assertLess(target.stat().st_size, source.stat().st_size)
+
+    def test_pdf_reports_image_prepare_progress(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            image_path = temporary / 'cover.jpg'
+            self.make_image(image_path)
+            output = temporary / 'book.pdf'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.illustration('0', '插图', ['cover.jpg']),
+                ])],
+            )
+            progress = []
+            PdfPublisher().publish(
+                book, output, temporary,
+                on_progress=lambda done, total: progress.append((done, total)),
+            )
+            self.assertEqual(progress, [(1, 1)])
+
+    def test_explicit_missing_font_is_reported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.pdf'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [Chapter.text_chapter('1', '第一章', '正文')])],
+            )
+            with self.assertRaisesRegex(DownloadError, '字体文件不存在'):
+                PdfPublisher(font_path=Path(temporary) / 'missing.ttf').publish(
+                    book, output, temporary,
+                )
+            self.assertFalse(output.exists())
+
+class HtmlTests(unittest.TestCase):
+    @staticmethod
+    def make_image(path):
+        image = PillowImage.effect_noise((640, 480), 100).convert('L')
+        image.save(path, format='JPEG', quality=88)
+
+    def test_html_has_sidebar_toc_content_and_copied_images(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            image_path = temporary / 'inline.jpg'
+            self.make_image(image_path)
+            output = temporary / 'book.html'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.text_chapter(
+                        '1', '第一章', '第一段\n[[IMG:inline.jpg]]\n第二段',
+                    ),
+                    Chapter.missing('missing_1', '第二章', '站点当前不可下载。'),
+                ])],
+            )
+
+            HtmlPublisher().publish(book, output, temporary)
+            content = output.read_text(encoding='utf-8')
+
+            self.assertIn('测试书', content)
+            self.assertIn('第一章', content)
+            self.assertIn('<a href="#c0_0">第一章</a>', content)
+            self.assertIn('<h3 id="c0_0">第一章</h3>', content)
+            self.assertIn('第二章（缺失）', content)
+            self.assertIn('本章节缺失', content)
+            self.assertIn('站点当前不可下载。', content)
+            self.assertIn('<img src="images/inline.jpg"', content)
+            self.assertTrue((temporary / 'images' / 'inline.jpg').exists())
+            self.assertIn('<style>', content)
+            # 侧边栏目录：可折叠卷 + 固定面板 + 移动端开关
+            self.assertIn('class="toc"', content)
+            self.assertIn("onclick=\"this.parentNode.classList.toggle('collapsed')\"", content)
+            self.assertIn('id="toc-toggle"', content)
+            # 正文容器居中 + 黑体字体
+            self.assertIn('<div class="content">', content)
+            self.assertIn('Microsoft YaHei', content)
+            # 字号调节 + 夜晚模式：CSS 变量、控制栏、localStorage 持久化
+            self.assertIn('var(--bg)', content)
+            self.assertIn('html.dark', content)
+            self.assertIn('adjustFont', content)
+            self.assertIn('toggleTheme', content)
+            self.assertIn('localStorage', content)
+            self.assertIn('class="controls"', content)
+
+    def test_missing_required_image_prevents_html_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'book.html'
+            book = Book(
+                '7', '测试书', '作者',
+                [Volume('卷一', [
+                    Chapter.text_chapter('1', '第一章', '[[IMG:missing.jpg]]'),
+                ])],
+            )
+            with self.assertRaises(DownloadError):
+                HtmlPublisher().publish(book, output, temporary)
+            self.assertFalse(output.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
