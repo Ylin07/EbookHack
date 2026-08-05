@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import (
     Button,
     Footer,
@@ -97,13 +97,19 @@ class HomeApp(App):
     TITLE = 'EbookHack'
     CSS = """
     #panel { width: 88; margin: 1 2; }
+    #target, #params {
+        height: auto;
+        border: round $primary;
+        padding: 0 1 1 1;
+        margin: 0 0 1 0;
+    }
     .label { margin-top: 1; text-style: bold; }
-    .row { height: 3; margin-bottom: 1; }
+    .row { height: 4; margin-bottom: 1; }
     .inline-label { width: auto; padding: 0 1 0 0; }
     .row Select, .row Input { width: 1fr; }
     #url { margin-bottom: 1; }
     #book-hint, #status { height: 3; padding: 0 1; }
-    #actions { margin-top: 1; height: 3; }
+    .actions { height: 3; }
     Button { margin-right: 1; }
     """
 
@@ -128,54 +134,62 @@ class HomeApp(App):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
         with VerticalScroll(id='panel'):
-            yield Label('小说页面 URL（书籍页 / 目录页 / 章节页均可）', classes='label')
-            yield Input(
-                placeholder='https://www.wenku8.net/book/13.htm', id='url',
-            )
-            with Horizontal(classes='row'):
-                yield Label('来源', classes='inline-label')
-                yield Select(
-                    _options('source'),
-                    value=self.current.get('source', default_value('source')),
-                    id='source',
-                )
-                yield Label('书籍 ID', classes='inline-label')
-                yield Input(value='', type='integer', id='book-id')
-            yield Static('', id='book-hint')
-            yield Label('默认参数（保存后用于后续下载）', classes='label')
-            with Horizontal(classes='row'):
-                yield Label('格式', classes='inline-label')
-                yield Select(
-                    _options('format'),
-                    value=self.current.get('format', default_value('format')),
-                    id='format',
-                )
-                yield Label('速率', classes='inline-label')
-                yield Select(
-                    _options('pace'),
-                    value=self.current.get('pace', default_value('pace')),
-                    id='pace',
-                )
-            with Horizontal(classes='row'):
-                yield Label('章节并发', classes='inline-label')
+            with Vertical(id='target') as target:
+                target.border_title = '要下载的书'
+                yield Label('小说页面 URL（书籍页 / 目录页 / 章节页均可）', classes='label')
                 yield Input(
-                    value=str(self.current.get(
-                        'workers', default_value('workers'),
-                    )),
-                    type='integer', id='workers',
+                    placeholder='https://www.wenku8.net/book/13.htm', id='url',
                 )
-                yield Label('图片并发', classes='inline-label')
-                yield Input(
-                    value=str(self.current.get(
-                        'image_workers', default_value('image_workers'),
-                    )),
-                    type='integer', id='image-workers',
-                )
-            yield Static('', id='status')
-            with Horizontal(id='actions'):
-                yield Button('下载', id='download', variant='primary')
-                yield Button('保存默认参数', id='save')
-                yield Button('退出', id='quit')
+                with Horizontal(classes='row'):
+                    yield Label('来源', classes='inline-label')
+                    yield Select(
+                        _options('source'),
+                        value=self.current.get(
+                            'source', default_value('source'),
+                        ),
+                        id='source',
+                    )
+                    yield Label('书籍 ID', classes='inline-label')
+                    yield Input(value='', type='integer', id='book-id')
+                yield Static('', id='book-hint')
+                with Horizontal(classes='actions'):
+                    yield Button('下载', id='download', variant='primary')
+            with Vertical(id='params') as params:
+                params.border_title = '默认参数（保存后用于后续下载）'
+                with Horizontal(classes='row'):
+                    yield Label('格式', classes='inline-label')
+                    yield Select(
+                        _options('format'),
+                        value=self.current.get(
+                            'format', default_value('format'),
+                        ),
+                        id='format',
+                    )
+                    yield Label('速率', classes='inline-label')
+                    yield Select(
+                        _options('pace'),
+                        value=self.current.get('pace', default_value('pace')),
+                        id='pace',
+                    )
+                with Horizontal(classes='row'):
+                    yield Label('章节并发', classes='inline-label')
+                    yield Input(
+                        value=str(self.current.get(
+                            'workers', default_value('workers'),
+                        )),
+                        type='integer', id='workers',
+                    )
+                    yield Label('图片并发', classes='inline-label')
+                    yield Input(
+                        value=str(self.current.get(
+                            'image_workers', default_value('image_workers'),
+                        )),
+                        type='integer', id='image-workers',
+                    )
+                yield Static('', id='status')
+                with Horizontal(classes='actions'):
+                    yield Button('保存默认参数', id='save')
+                    yield Button('退出', id='quit')
         yield Footer()
 
     # ---- 提示 ----
