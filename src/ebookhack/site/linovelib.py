@@ -138,8 +138,12 @@ class LinovelibClient:
         self.fetcher = fetcher
         self.control = control
 
+    @staticmethod
+    def _book_id(novel_id):
+        return str(novel_id).split('_', 1)[-1]
+
     def _url(self, novel_id, resource):
-        return f'{self.settings.base_url}/novel/{novel_id}/{resource}'
+        return f'{self.settings.base_url}/novel/{self._book_id(novel_id)}/{resource}'
 
     def cached_html(self, url, path, reject_unreadable=False):
         """Read valid cache or fetch, rejecting access placeholders."""
@@ -227,9 +231,10 @@ class LinovelibClient:
             yield page, html
             if html is None:
                 return
+            book_id = self._book_id(novel_id)
             href = nextpage_href(html)
             same = href and re.fullmatch(
-                rf'/novel/{re.escape(str(novel_id))}/'
+                rf'/novel/{re.escape(book_id)}/'
                 rf'{re.escape(str(chapter_id))}_(\d+)\.html',
                 href,
             )
@@ -261,8 +266,9 @@ class LinovelibClient:
         if html is None:
             return None
         href = nextpage_href(html)
+        book_id = self._book_id(novel_id)
         match = href and re.fullmatch(
-            rf'/novel/{re.escape(str(novel_id))}/(\d+)(?:_1)?\.html', href,
+            rf'/novel/{re.escape(book_id)}/(\d+)(?:_1)?\.html', href,
         )
         if not match or match.group(1) == str(previous_id):
             return None

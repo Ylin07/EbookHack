@@ -33,10 +33,12 @@ class WritingFetcher:
     def __init__(self, payloads):
         self.payloads = iter(payloads)
         self.calls = 0
+        self.urls = []
         self.requested_attempts = []
 
     def fetch(self, url, output, attempts=None):
         self.calls += 1
+        self.urls.append(url)
         self.requested_attempts.append(attempts)
         path = Path(output)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +95,16 @@ class CatalogTests(unittest.TestCase):
             chapter_id = client.discover_next_chapter_id('7', '11')
         self.assertEqual(chapter_id, '12')
 
+    def test_discovers_hidden_id_with_source_prefixed_book_id(self):
+        pages = [
+            '<script>nextpage="/novel/7/11_2.html"</script>',
+            '<script>nextpage="/novel/7/12.html"</script>',
+        ]
+        client = self.make_client()
+        with patch.object(client, 'chapter_page', side_effect=pages):
+            chapter_id = client.discover_next_chapter_id('linovelib_7', '11')
+        self.assertEqual(chapter_id, '12')
+
     def test_recovers_hidden_catalog_entry_from_navigation(self):
         html = '''
         <h2><a href="/novel/7/vol_1.html">卷一</a></h2>
@@ -115,6 +127,38 @@ class CatalogTests(unittest.TestCase):
             [('11', '第一章'), ('12', '第二章'), ('13', '第三章')],
         )
         self.assertEqual(catalog.unavailable, [])
+
+    def test_catalog_fetch_uses_numeric_remote_id_and_prefixed_cache_id(self):
+        html = (
+            '<h2><a href="/novel/7/vol_1.html">volume</a></h2>'
+            '<li><a href="/novel/7/11.html">chapter</a></li>'
+            + ' ' * 1200
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            fetcher = WritingFetcher([html])
+            client = LinovelibClient(
+                DownloadSettings(),
+                CacheStore(Path(temporary)),
+                fetcher,
+                DownloadControl(),
+            )
+
+            catalog = client.catalog('linovelib_7')
+
+            self.assertEqual(len(catalog.volumes), 1)
+            self.assertEqual(
+                fetcher.urls,
+                ['https://www.linovelib.com/novel/7/catalog'],
+            )
+            self.assertTrue(
+                Path(
+                    temporary,
+                    'cache',
+                    'pages',
+                    'linovelib_7',
+                    'catalog.html',
+                ).exists(),
+            )
 
 
 class ContentPositionTests(unittest.TestCase):
