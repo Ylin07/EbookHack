@@ -151,7 +151,6 @@ class Wenku8Client:
         self.control = control
         self._info = {}
         self._current_id = None
-        self.last_error = None  # 最近一次页面请求失败的描述
 
     def _book_id(self, novel_id):
         return novel_id.split('_', 1)[1]
@@ -161,13 +160,8 @@ class Wenku8Client:
         if self.cache.complete(path):
             return self.cache.read_text(path, encoding=ENCODING)
         self.control.checkpoint()
-        status = self.fetcher.fetch(url, str(path))
-        if status != '200':
-            self.last_error = (
-                f'HTTP {status}' if status else '网络错误（多次重试后失败）'
-            )
+        if self.fetcher.fetch(url, str(path)) != '200':
             return None
-        self.last_error = None
         return self.cache.read_text(path, encoding=ENCODING)
 
     def _book_info(self, novel_id):
@@ -205,9 +199,7 @@ class Wenku8Client:
         else:
             html = self.cached_html(self._url(novel_id, 'index.htm'), path)
         if html is None:
-            raise CatalogError(
-                f'目录页下载失败（{self.last_error or "未知原因"}）',
-            )
+            raise CatalogError('目录页下载失败')
         catalog = parse_catalog(html)
         if not catalog.volumes:
             raise CatalogError('目录解析结果为空，站点结构可能已经变化')
