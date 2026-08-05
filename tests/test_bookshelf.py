@@ -81,6 +81,33 @@ def _make_html_book(html_dir, title='HTML测试书', with_image=False):
     return html_file
 
 
+def _make_structured_html_book(html_dir, title='结构化书'):
+    """Create a chapter-split HTML package fixture."""
+    html_dir = Path(html_dir)
+    html_dir.mkdir(parents=True, exist_ok=True)
+    (html_dir / 'assets').mkdir()
+    chapters = html_dir / 'chapters'
+    chapters.mkdir()
+    (html_dir / 'images').mkdir()
+    entry = html_dir / f'{title}.html'
+    entry.write_text(
+        '<!DOCTYPE html><html><head><meta charset="utf-8"/>'
+        '<meta name="ebookhack-role" content="book"/>'
+        '<meta name="author" content="作者"/>'
+        f'<title>{title}</title></head><body>'
+        '<a href="chapters/chapter_001_001.html">第一章</a>'
+        '</body></html>',
+        encoding='utf-8',
+    )
+    (chapters / 'chapter_001_001.html').write_text(
+        '<!DOCTYPE html><html><head><meta charset="utf-8"/>'
+        '<meta name="ebookhack-role" content="chapter"/>'
+        f'<title>第一章 - {title}</title></head><body>正文</body></html>',
+        encoding='utf-8',
+    )
+    return entry
+
+
 class DisplaySizeTests(unittest.TestCase):
     def test_bytes(self):
         self.assertEqual(display_size(0), '0 B')
@@ -136,6 +163,16 @@ class ScanBooksTests(unittest.TestCase):
 
             books = scan_books(tmp)
             self.assertEqual(len(books), 1)
+
+    def test_chapter_split_html_package_counts_as_one_book(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = _make_structured_html_book(Path(tmp) / 'book')
+
+            books = scan_books(tmp)
+
+            self.assertEqual(len(books), 1)
+            self.assertEqual(books[0]['title'], '结构化书')
+            self.assertEqual(Path(books[0]['path']), entry)
 
 
 class EpubMetaTests(unittest.TestCase):
@@ -280,6 +317,17 @@ class HtmlMetaTests(unittest.TestCase):
             )
 
             self.assertNotIn('cover_source', _extract_html_meta(html))
+
+    def test_ignores_declared_chapter_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            chapter = Path(tmp) / 'chapter.html'
+            chapter.write_text(
+                '<html><head><meta name="ebookhack-role" content="chapter"/>'
+                '<title>第一章</title></head></html>',
+                encoding='utf-8',
+            )
+
+            self.assertIsNone(_extract_html_meta(chapter))
 
 
 class PdfMetaTests(unittest.TestCase):

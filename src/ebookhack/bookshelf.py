@@ -264,7 +264,7 @@ class _HtmlMetadataParser(HTMLParser):
         elif tag == 'meta':
             attributes = dict(attrs)
             name = attributes.get('name', '').lower()
-            if name in {'author', 'cover'} and attributes.get('content'):
+            if name in {'author', 'cover', 'ebookhack-role'} and attributes.get('content'):
                 self.metadata[name] = attributes['content'].strip()
 
     def handle_endtag(self, tag):
@@ -296,6 +296,8 @@ def _local_html_asset(html_path, reference):
 
 def _extract_html_meta(path):
     """Extract title, author, and an explicitly declared local cover."""
+    if path.parent.name == 'chapters':
+        return None
     meta = {
         'title': path.stem,
         'author': '参见书籍',
@@ -306,6 +308,9 @@ def _extract_html_meta(path):
     try:
         parser = _HtmlMetadataParser()
         parser.feed(path.read_text(encoding='utf-8'))
+        role = parser.metadata.get('ebookhack-role', '').lower()
+        if role and role != 'book':
+            return None
         meta['title'] = parser.title or meta['title']
         meta['author'] = parser.metadata.get('author') or meta['author']
 

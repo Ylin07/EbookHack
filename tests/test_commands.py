@@ -179,9 +179,21 @@ class CommandBookTests(unittest.TestCase):
             html = (
                 root / 'output' / 'web' / '测试书' / '测试书.html'
             ).read_text(encoding='utf-8')
+            first_chapter = (
+                root / 'output' / 'web' / '测试书' / 'chapters' / 'chapter_001_001.html'
+            ).read_text(encoding='utf-8')
+            second_chapter = (
+                root / 'output' / 'web' / '测试书' / 'chapters' / 'chapter_002_001.html'
+            ).read_text(encoding='utf-8')
             self.assertTrue(html.startswith('<!DOCTYPE html>'))
             self.assertIn('<h1>测试书</h1>', html)
-            self.assertIn('<p>第一卷正文第一段</p>', html)
+            self.assertIn('href="chapters/chapter_001_001.html"', html)
+            self.assertIn('href="assets/reader.css"', html)
+            self.assertTrue(
+                (root / 'output' / 'web' / '测试书' / 'assets' / 'reader.js').exists(),
+            )
+            self.assertIn('<p>第一卷正文第一段</p>', first_chapter)
+            self.assertIn('<p>第二卷正文第二段</p>', second_chapter)
 
             epub_path = root / 'output' / 'epub' / '测试书.epub'
             with zipfile.ZipFile(epub_path) as archive:
@@ -213,7 +225,16 @@ class CommandBookTests(unittest.TestCase):
                 command_book(runtime, args)
 
             self.assertTrue(target.is_file())
-            self.assertIn('第一卷正文', target.read_text(encoding='utf-8'))
+            self.assertIn(
+                'href="chapters/chapter_001_001.html"',
+                target.read_text(encoding='utf-8'),
+            )
+            self.assertIn(
+                '第一卷正文',
+                (root / 'custom' / 'chapters' / 'chapter_001_001.html').read_text(
+                    encoding='utf-8',
+                ),
+            )
 
     def test_command_book_all_exports_every_cached_book_as_txt(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -64,7 +64,12 @@ def book_output_name(
 
 
 def html_package_path(cache, file_name):
-    """HTML 打包为 <输出目录>/web/<书名>/<书名>.html，图片位于同目录 images/."""
+    """HTML package entry: <output>/web/<book>/<book>.html.
+
+    The sibling directories hold the structured payload:
+    ``chapters/`` for chapter pages, ``assets/`` for shared CSS/JS, and
+    ``images/`` for illustrations and cover files.
+    """
     return cache.output_path(Path(file_name).stem, 'html') / file_name
 
 

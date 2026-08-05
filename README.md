@@ -70,7 +70,7 @@ python linovel.py book 204 -v 2-5 -f pdf
 # 可选：指定 PDF 使用的中文 TTF/TTC 字体
 python linovel.py book 204 -f pdf --pdf-font C:\Windows\Fonts\Deng.ttf
 
-# 生成浏览器阅读的 HTML（输出为 <书名>/ 文件夹：html + images/）
+# 生成浏览器阅读的 HTML（输出为 <书名>/ 文件夹：入口 html + chapters/ + assets/ + images/）
 python linovel.py book 204 -f html
 
 # 生成单个 UTF-8 TXT（插图在原位置标记为“【插图】”）
@@ -342,7 +342,7 @@ python -m unittest discover -s tests -v
 | `Book / Volume / Chapter` | 下载层与发布层之间的显式领域数据 |
 | `TxtPublisher` | 生成 UTF-8 纯文本，保留卷章结构、插图位置和缺失说明 |
 | `EpubPublisher` | 标准库生成 EPUB（manifest/spine、nav/NCX 双目录、封面图、黑体 CSS） |
-| `HtmlPublisher` | 生成浏览器阅读 HTML（目录锚点、原位置插图） |
+| `HtmlPublisher` | 生成浏览器阅读 HTML（入口目录页、按话正文页、共享 CSS/JS、原位置插图） |
 | `PdfPublisher` | 生成可搜索的 A5 PDF、目录、书签、页码和嵌入字体 |
 | `ApplicationRuntime` | 组装并管理一次命令所需的全部有状态依赖 |
 | `ProgressUI` | Rich 低密度进度 UI（TTY 动态 / 纯文本日志自适应） |
