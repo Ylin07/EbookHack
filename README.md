@@ -90,10 +90,11 @@ python linovel.py chapter 204 22520 -t "第一章 拜入师门" -f txt
 # 单页提取纯文本
 python linovel.py page https://www.linovelib.com/novel/204/22520_3.html -o out.txt
 
-# 统一主界面（搜索 + 设置两个页签，Textual）
-python linovel.py search     # 打开主界面（默认搜索页签）
-python linovel.py config     # 打开主界面（默认设置页签）
-# 搜索页签：粘贴小说页面 URL，自动识别站点/书名后下载
+# 统一主界面（单页面：URL 导入 + 默认参数编辑，Textual）
+python linovel.py search     # 打开主界面
+python linovel.py config     # 打开同一主界面（无参数时）
+# 粘贴小说页面 URL → 自动填充来源/书籍 ID 并确认书名
+# → 同一页修改默认参数（格式/速率/并发，保存后后续下载沿用）→ 下载
 # 支持书籍页/目录页/章节页，如：
 #   https://www.wenku8.net/book/13.htm
 #   https://www.wenku8.net/novel/2/13/index.htm
@@ -248,10 +249,11 @@ python linovel.py config --show     # 只显示配置文件内容与生效配置
 python linovel.py config --reset    # 删除 config.json，恢复全部默认
 ```
 
-`config`（无参数时）与 `search` 共享同一个 [Textual](https://textual.textualize.io/)
-主界面：搜索页签粘贴 URL 识别书后下载，设置页签编辑 config.json
-（来源/格式/速率下拉、并发数字输入、保存退出）。
-保存前只写入与默认不同的键。无真实终端时自动降级为提示。
+`config`（无参数时）与 `search` 进入同一个 [Textual](https://textual.textualize.io/)
+主界面（单页面）：顶部粘贴小说 URL，解析后自动填充来源与书籍 ID 并
+确认书名；下方是默认参数表单（格式/速率下拉、并发数字输入），
+「下载」会先保存参数再退出下载，「保存默认参数」只持久化。
+保存只写入与默认不同的键。无真实终端时自动降级为提示。
 
 ## 注意事项
 

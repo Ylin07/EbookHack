@@ -1,11 +1,16 @@
-"""Unified Textual home screen: search (paste URL to download) + settings."""
+"""Unified Textual home screen: URL import + default-parameter editor.
+
+单页面流程：粘贴小说 URL → 自动填充来源/书籍 ID 并确认书名 →
+在同一个页面上修改默认参数（格式/速率/并发）→ 下载。
+默认参数修改会持久化到 config.json，后续下载沿用。
+"""
 
 import asyncio
 import json
 from pathlib import Path
 
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import (
     Button,
     Footer,
@@ -14,8 +19,6 @@ from textual.widgets import (
     Label,
     Select,
     Static,
-    TabbedContent,
-    TabPane,
 )
 
 from .config import (
@@ -28,13 +31,7 @@ from .config import (
 )
 from .site import SITES, parse_book_url
 
-FIELD_TITLES = {
-    'source': '来源',
-    'format': '格式',
-    'pace': '速率',
-    'workers': '章节并发',
-    'image_workers': '图片并发',
-}
+PARAM_KEYS = ('format', 'pace', 'workers', 'image_workers')
 
 
 def _options(key):
@@ -94,72 +91,32 @@ def fetch_book_title(source, book_id):
         return '', ''
 
 
-class SearchPane(Vertical):
-    """搜索页签：粘贴 URL → 识别站点/ID → 书名确认 → 下载。"""
-
-    def compose(self) -> ComposeResult:
-        yield Label('粘贴小说页面 URL（书籍页 / 目录页 / 章节页均可）', classes='label')
-        yield Input(
-            placeholder='https://www.wenku8.net/book/13.htm', id='url',
-        )
-        yield Static('', id='search-hint')
-        with Horizontal():
-            yield Button('解析', id='parse', variant='primary')
-            yield Button('取消', id='cancel')
-
-
-class ConfigPane(Vertical):
-    """设置页签：config.json 的五个键。"""
-
-    def __init__(self, current):
-        super().__init__()
-        self.current = current
-
-    def compose(self) -> ComposeResult:
-        for key in ('source', 'format', 'pace'):
-            yield Label(FIELD_TITLES[key], classes='label')
-            yield Select(
-                _options(key),
-                value=self.current.get(key, default_value(key)),
-                id=key,
-            )
-        for key in ('workers', 'image_workers'):
-            yield Label(FIELD_TITLES[key], classes='label')
-            yield Input(
-                value=str(self.current.get(key, default_value(key))),
-                type='integer',
-                id=key,
-            )
-        yield Static('', id='config-hint')
-        with Horizontal():
-            yield Button('保存并退出', id='save', variant='primary')
-            yield Button('退出', id='quit')
-
-
 class HomeApp(App):
-    """统一主界面：搜索与设置两个页签。"""
+    """URL 导入下载 + 默认参数编辑，单页面。"""
 
     TITLE = 'EbookHack'
     CSS = """
-    Vertical { width: 76; margin: 1 2; }
+    #panel { width: 88; margin: 1 2; }
     .label { margin-top: 1; text-style: bold; }
-    Input, Select { margin-bottom: 1; }
-    #search-hint, #config-hint { height: 3; padding: 0 1; }
-    Horizontal { margin-top: 1; height: 3; }
+    .row { height: 3; margin-bottom: 1; }
+    .inline-label { width: auto; padding: 0 1 0 0; }
+    .row Select, .row Input { width: 1fr; }
+    #url { margin-bottom: 1; }
+    #book-hint, #status { height: 3; padding: 0 1; }
+    #actions { margin-top: 1; height: 3; }
     Button { margin-right: 1; }
     """
 
-    def __init__(self, initial='search', config_path=None, lookup=None):
+    def __init__(self, config_path=None, lookup=None):
         super().__init__()
-        self.initial = initial
         self.config_path = Path(config_path) if config_path else (
             Path.cwd() / CONFIG_NAME
         )
         self._lookup = lookup or fetch_book_title
         self.current = sanitize_config(self._read_config())
         self.result = None
-        # ('search', source, book_id) 确认下载；('config-saved',) 保存完成
-        self.search_selection = None
+        # ('search', source, book_id, params) 确认下载；None 取消
+        self.book_info = None  # 书名确认时的 (source, book_id)
 
     def _read_config(self):
         try:
@@ -170,38 +127,84 @@ class HomeApp(App):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
-        with TabbedContent():
-            with TabPane('搜索', id='pane-search'):
-                yield SearchPane()
-            with TabPane('设置', id='pane-config'):
-                yield ConfigPane(self.current)
+        with VerticalScroll(id='panel'):
+            yield Label('小说页面 URL（书籍页 / 目录页 / 章节页均可）', classes='label')
+            yield Input(
+                placeholder='https://www.wenku8.net/book/13.htm', id='url',
+            )
+            with Horizontal(classes='row'):
+                yield Label('来源', classes='inline-label')
+                yield Select(
+                    _options('source'),
+                    value=self.current.get('source', default_value('source')),
+                    id='source',
+                )
+                yield Label('书籍 ID', classes='inline-label')
+                yield Input(value='', type='integer', id='book-id')
+            yield Static('', id='book-hint')
+            yield Label('默认参数（保存后用于后续下载）', classes='label')
+            with Horizontal(classes='row'):
+                yield Label('格式', classes='inline-label')
+                yield Select(
+                    _options('format'),
+                    value=self.current.get('format', default_value('format')),
+                    id='format',
+                )
+                yield Label('速率', classes='inline-label')
+                yield Select(
+                    _options('pace'),
+                    value=self.current.get('pace', default_value('pace')),
+                    id='pace',
+                )
+            with Horizontal(classes='row'):
+                yield Label('章节并发', classes='inline-label')
+                yield Input(
+                    value=str(self.current.get(
+                        'workers', default_value('workers'),
+                    )),
+                    type='integer', id='workers',
+                )
+                yield Label('图片并发', classes='inline-label')
+                yield Input(
+                    value=str(self.current.get(
+                        'image_workers', default_value('image_workers'),
+                    )),
+                    type='integer', id='image-workers',
+                )
+            yield Static('', id='status')
+            with Horizontal(id='actions'):
+                yield Button('下载', id='download', variant='primary')
+                yield Button('保存默认参数', id='save')
+                yield Button('退出', id='quit')
         yield Footer()
 
-    def on_mount(self) -> None:
-        tabbed = self.query_one(TabbedContent)
-        tabbed.active = 'pane-config' if self.initial == 'config' else 'pane-search'
+    # ---- 提示 ----
 
-    # ---- 搜索页签 ----
-
-    def _hint_search(self, message, error=False):
-        hint = self.query_one('#search-hint', Static)
+    def _hint(self, message, error=False):
+        hint = self.query_one('#status', Static)
         hint.update(message)
         hint.styles.color = 'red' if error else 'green'
+
+    def _hint_book(self, message, error=False):
+        hint = self.query_one('#book-hint', Static)
+        hint.update(message)
+        hint.styles.color = 'red' if error else 'green'
+
+    # ---- URL 解析与书名确认 ----
 
     def _parse_url(self) -> None:
         url = self.query_one('#url', Input).value.strip()
         parsed = parse_book_url(url)
         if parsed is None:
-            self._hint_search(
+            self._hint_book(
                 f'无法识别该 URL（支持：{"、".join(SITES)} 的小说页面）',
                 error=True,
             )
             return
         source, book_id = parsed
-        self.search_selection = (source, book_id)
-        self.query_one('#parse', Button).label = '下载'
-        self.query_one('#parse', Button).variant = 'success'
-        self._hint_search(f'正在获取《{source} · {book_id}》的书籍信息…')
+        self.query_one('#source', Select).value = source
+        self.query_one('#book-id', Input).value = book_id
+        self._hint_book('正在获取书籍信息…')
         self.run_worker(
             self._load_book_info(source, book_id), name='book-info',
         )
@@ -210,74 +213,84 @@ class HomeApp(App):
         title, author = await asyncio.to_thread(
             self._lookup, source, book_id,
         )
-        detail = f'{source} · 书籍 ID {book_id}'
+        self.book_info = (source, book_id)
         if title:
-            detail += f' ·《{title}》{author}'
-        self._hint_search(f'识别为 {detail} —— 再次回车或点「下载」开始')
+            self._hint_book(f'《{title}》{author} —— 可点击「下载」')
+        else:
+            self._hint_book('书籍信息获取失败，仍可下载')
 
-    # ---- 设置页签 ----
+    # ---- 参数收集与保存 ----
 
-    def _hint_config(self, message, error=False):
-        hint = self.query_one('#config-hint', Static)
-        hint.update(message)
-        hint.styles.color = 'red' if error else 'green'
-
-    def _save_config(self) -> None:
+    def _collect_params(self):
         values = {}
-        for key in ('source', 'format', 'pace'):
+        for key in ('format', 'pace'):
             values[key] = self.query_one(f'#{key}', Select).value
-        for key in ('workers', 'image_workers'):
-            raw = self.query_one(f'#{key}', Input).value
+        for key, widget_id in (('workers', 'workers'),
+                               ('image_workers', 'image-workers')):
+            raw = self.query_one(f'#{widget_id}', Input).value
             values[key] = int(raw) if raw.strip() else None
+        return values
+
+    def _validate_params(self):
+        values = self._collect_params()
         if values['workers'] is None or values['image_workers'] is None \
                 or values['workers'] < 1 or values['image_workers'] < 1:
-            self._hint_config('章节并发与图片并发必须为正整数', error=True)
-            return
+            self._hint('章节并发与图片并发必须为正整数', error=True)
+            return None
+        return values
+
+    def _save_defaults(self, values, announce=True) -> bool:
         write = {
-            key: values[key] for key in CONFIG_KEYS
+            key: values[key] for key in PARAM_KEYS
             if values[key] != default_value(key)
         }
         if not write:
-            self._hint_config('全部保持默认值，无需写入配置文件。')
-            self.result = ('config-saved',)
-            self.exit()
-            return
+            if announce:
+                self._hint('参数均为默认值，无需写入 config.json')
+            return True
         self.config_path.write_text(
             json.dumps(write, ensure_ascii=False, indent=2) + '\n',
             encoding='utf-8',
         )
-        self._hint_config(f'已写入 {self.config_path.name}')
-        self.result = ('config-saved',)
+        if announce:
+            self._hint(f'已写入 {self.config_path.name}')
+        return True
+
+    # ---- 动作 ----
+
+    def _download(self) -> None:
+        source = self.query_one('#source', Select).value
+        book_id = self.query_one('#book-id', Input).value.strip()
+        if not book_id.isdigit():
+            self._hint('请先粘贴小说 URL 或填写书籍 ID', error=True)
+            return
+        params = self._validate_params()
+        if params is None:
+            return
+        self._save_defaults(params, announce=False)
+        self.result = ('search', source, book_id, params)
         self.exit()
 
-    # ---- 事件 ----
+    def _save(self) -> None:
+        params = self._validate_params()
+        if params is not None:
+            self._save_defaults(params)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == 'parse':
-            if self.search_selection is not None:
-                self.result = ('search', *self.search_selection)
-                self.exit()
-            else:
-                self._parse_url()
-        elif event.button.id == 'cancel':
-            self.exit()
+        if event.button.id == 'download':
+            self._download()
         elif event.button.id == 'save':
-            self._save_config()
+            self._save()
         elif event.button.id == 'quit':
             self.exit()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id != 'url':
-            return
-        if self.search_selection is not None:
-            self.result = ('search', *self.search_selection)
-            self.exit()
-        else:
+        if event.input.id == 'url':
             self._parse_url()
 
 
-def run_home(initial='search', config_path=None):
-    """Run the unified home TUI; returns the app result or None on cancel."""
-    app = HomeApp(initial=initial, config_path=config_path)
+def run_home(config_path=None):
+    """Run the unified home TUI; returns the result or None on cancel."""
+    app = HomeApp(config_path=config_path)
     app.run()
     return app.result

@@ -298,26 +298,27 @@ def main(argv=None):
 
 
 def _main_search(args, config):
-    """搜索 TUI：URL 在 TUI 中才输入，站点需解析后才知道，
-    因此先跑 TUI 拿 ``(source, book_id)``，再用正确来源创建运行时下载。"""
+    """主界面 TUI：URL 在 TUI 中才输入，站点需解析后才知道，
+    因此先跑 TUI 拿 ``(source, book_id, params)``，
+    再用正确的来源与表单参数创建运行时下载。"""
     if not sys.stdin.isatty():
-        stage('提示', '搜索需要真实终端；也可直接使用 book <ID> -s <站点>')
+        stage('提示', '主界面需要真实终端；也可直接使用 book <ID> -s <站点>')
         return 0
     from .home_tui import run_home
 
-    result = run_home('search')
+    result = run_home()
     if result is None or result[0] != 'search':
         return 0
-    _, source, book_id = result
+    _, source, book_id, params = result
     settings = DownloadSettings().with_cli_overrides(
         source=source,
-        workers=config.get('workers'),
-        image_workers=config.get('image_workers'),
-        pace=config.get('pace'),
+        workers=params['workers'],
+        image_workers=params['image_workers'],
+        pace=params['pace'],
     )
     book_args = argparse.Namespace(
         cmd='book', nid=book_id, source=source, volumes=None,
-        format=args.format, pdf_font=None, allow_partial=False,
+        format=params['format'], pdf_font=None, allow_partial=False,
         output=None, title=None, author=None, quiet=False, debug=False,
     )
     from .commands import _command_single_book

@@ -446,7 +446,7 @@ def command_config(runtime, args):
             return
         from .home_tui import run_home
 
-        run_home('config', config_path=config_path)
+        run_home(config_path=config_path)
 
 
 COMMANDS = {
