@@ -137,6 +137,7 @@ class LinovelibClient:
         self.cache = cache
         self.fetcher = fetcher
         self.control = control
+        self.last_error = None  # 最近一次页面请求失败的描述
 
     def _url(self, novel_id, resource):
         return f'{self.settings.base_url}/novel/{novel_id}/{resource}'
@@ -157,13 +158,18 @@ class LinovelibClient:
             # Keep transport retries enabled here. They coordinate shared
             # backoff for 403/429 responses; this outer loop is specifically
             # for HTTP-200 access placeholders and serves a different role.
-            if self.fetcher.fetch(url, str(path)) != '200':
+            status = self.fetcher.fetch(url, str(path))
+            if status != '200':
+                self.last_error = (
+                    f'HTTP {status}' if status else '网络错误（多次重试后失败）'
+                )
                 if reject_unreadable and attempt + 1 < attempts:
                     interruptible_wait(
                         1.0 * (2 ** attempt), self.control.checkpoint,
                     )
                     continue
                 return None
+            self.last_error = None
             html = self.cache.read_text(path)
             last_reason = unreadable_reason(html) if reject_unreadable else None
             if last_reason is None:
@@ -181,7 +187,9 @@ class LinovelibClient:
         path = self.cache.catalog_path(novel_id)
         html = self.cached_html(self._url(novel_id, 'catalog'), path)
         if html is None:
-            raise CatalogError('目录页下载失败')
+            raise CatalogError(
+                f'目录页下载失败（{self.last_error or "未知原因"}）',
+            )
         catalog = parse_catalog(html)
         if not catalog.volumes:
             raise CatalogError('目录解析结果为空，站点结构可能已经变化')

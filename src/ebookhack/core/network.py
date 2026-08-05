@@ -209,9 +209,10 @@ class HttpFetcher:
                                 stream.write(chunk)
                         os.replace(temp, out)
                         return '200'
-                    if code == 404:
-                        return '404'
-                    if 400 <= code < 500 and code not in (403, 408, 425, 429):
+                    if code == 404 and image:
+                        return '404'  # 图片 404 是真实缺失，立即返回
+                    # 页面 404 可能是站点风控伪装，与 5xx 一样走重试
+                    if 400 <= code < 500 and code not in (403, 404, 408, 425, 429):
                         return str(code)
             except (httpx.TimeoutException, httpx.TransportError):
                 code = None

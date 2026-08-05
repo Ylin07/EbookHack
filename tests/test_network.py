@@ -100,7 +100,7 @@ class HttpFetcherTests(unittest.TestCase):
         fetcher.close()
         self.assertEqual(len(calls), 2)
 
-    def test_permanent_404_is_not_retried(self):
+    def test_image_404_is_not_retried(self):
         calls = []
 
         def handler(request):
@@ -109,11 +109,32 @@ class HttpFetcherTests(unittest.TestCase):
 
         fetcher = self.make_fetcher(handler)
         with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, 'missing.html')
-            self.assertEqual(fetcher.fetch('https://example.test/missing', out), '404')
+            out = os.path.join(tmp, 'missing.jpg')
+            self.assertEqual(
+                fetcher.fetch(
+                    'https://example.test/missing.jpg', out,
+                    referer='https://example.test/',
+                ),
+                '404',
+            )
             self.assertFalse(os.path.exists(out))
         fetcher.close()
         self.assertEqual(len(calls), 1)
+
+    def test_page_404_is_retried_as_possible_anti_bot(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request.url)
+            return httpx.Response(404 if len(calls) == 1 else 200, content=b'ok')
+
+        fetcher = self.make_fetcher(handler)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'catalog.html')
+            self.assertEqual(fetcher.fetch('https://example.test/catalog', out), '200')
+            self.assertTrue(os.path.exists(out))
+        fetcher.close()
+        self.assertEqual(len(calls), 2)
 
     def test_failure_does_not_overwrite_existing_cache(self):
         fetcher = self.make_fetcher(
