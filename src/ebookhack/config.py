@@ -39,7 +39,7 @@ class DownloadSettings:
         if self.source not in SITES:
             raise ValueError(f'不支持的站点来源: {self.source}')
         if self.base_url is None:
-            object.__setattr__(self, 'base_url', SITES[self.source]['base_url'])
+            object.__setattr__(self, 'base_url', SITES[self.source].base_url)
 
     def with_cli_overrides(self, *, source=None, workers=None,
                            image_workers=None, pace=None, page_delay=None,
@@ -52,7 +52,7 @@ class DownloadSettings:
         changes = {}
         if source is not None:
             changes['source'] = source
-            changes['base_url'] = SITES[source]['base_url']
+            changes['base_url'] = SITES[source].base_url
         if workers is not None:
             changes['workers'] = workers
         if image_workers is not None:

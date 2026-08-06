@@ -20,6 +20,10 @@ dependencies = [
 [project.scripts]
 linovel = "ebookhack.cli:main"
 
+[project.entry-points."ebookhack.sites"]
+linovelib = "ebookhack.site.linovelib:PLUGIN"
+wenku8 = "ebookhack.site.wenku8:PLUGIN"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 

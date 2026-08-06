@@ -1,7 +1,8 @@
 """Site adapter contract consumed by DownloadService and commands."""
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Generator, List, Optional, Protocol, Tuple
+from typing import Callable, Generator, List, Optional, Protocol, Tuple, Type
 
 from ..models import Catalog, Volume
 
@@ -48,3 +49,17 @@ class SiteClient(Protocol):
     def parse_page_url(self, url: str) -> Tuple[str, str, int]:
         """Return ``(novel_id, chapter_id, page)`` from a raw page URL."""
         ...
+
+
+@dataclass(frozen=True)
+class SitePlugin:
+    """Registration metadata for one remote novel source."""
+
+    name: str
+    client: Type[SiteClient]
+    base_url: str
+    domains: Tuple[str, ...]
+    parse_book_url: Callable[[str], Optional[str]]
+
+    def matches(self, url: str) -> bool:
+        return any(domain in url for domain in self.domains)

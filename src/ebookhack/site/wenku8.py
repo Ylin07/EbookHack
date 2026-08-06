@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from ..errors import CatalogError
 from ..models import Catalog, Chapter, ChapterKind, Volume
+from .protocols import SitePlugin
 
 ENCODING = 'gb18030'
 
@@ -139,6 +140,14 @@ def illustration_urls(html):
         )
         if not _dead_image(url)
     ]
+
+
+def parse_book_url(url):
+    match = re.search(r'/book/(\d+)\.htm', url)
+    if match:
+        return match.group(1)
+    match = re.search(r'/novel/\d+/(\d+)(?:/|\.)', url)
+    return match.group(1) if match else None
 
 
 class Wenku8Client:
@@ -276,3 +285,12 @@ class Wenku8Client:
         self, novel_id, catalog, selected_volumes,
     ):
         return []
+
+
+PLUGIN = SitePlugin(
+    name='wenku8',
+    client=Wenku8Client,
+    base_url='https://www.wenku8.net',
+    domains=('wenku8.net', 'wenku8.com'),
+    parse_book_url=parse_book_url,
+)

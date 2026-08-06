@@ -42,7 +42,7 @@ def _display_value(key, value):
     if key == 'pace':
         return _pace_label(value)
     if key == 'source':
-        return f'{value}（{SITES[value]["base_url"]}）'
+        return f'{value}（{SITES[value].base_url}）'
     return str(value)
 
 

@@ -63,14 +63,6 @@ def clear_target(value):
 SOURCE_CHOICES = tuple(SITES)
 
 
-def detect_source_from_url(url):
-    """Return the source a raw page URL belongs to, or None if unknown."""
-    for source, entry in SITES.items():
-        if any(domain in url for domain in entry['domains']):
-            return source
-    return None
-
-
 def add_source_argument(parser):
     group = parser.add_argument_group('来源')
     group.add_argument(

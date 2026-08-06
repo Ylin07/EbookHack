@@ -37,7 +37,7 @@ PARAM_KEYS = ('format', 'pace', 'workers', 'image_workers')
 def _options(key):
     if key == 'source':
         return [
-            (f'{source}（{SITES[source]["base_url"]}）', source)
+            (f'{source}（{SITES[source].base_url}）', source)
             for source in SITES
         ]
     if key == 'format':

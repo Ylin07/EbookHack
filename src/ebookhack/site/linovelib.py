@@ -6,6 +6,7 @@ from html import unescape
 from ..core.control import interruptible_wait
 from ..errors import CatalogError, ContentUnavailableError, DownloadError
 from ..models import Catalog, Chapter, ChapterKind, RecoveryHint, Volume
+from .protocols import SitePlugin
 
 
 _UNREADABLE_MARKERS = (
@@ -127,6 +128,11 @@ def illustration_urls(html):
         r'(?:data-src|src)="(https://[^"]+\.(?:jpe?g|png|gif|webp))"',
         html,
     )
+
+
+def parse_book_url(url):
+    match = re.search(r'/novel/(\d+)(?:/|\.|$)', url)
+    return match.group(1) if match else None
 
 
 class LinovelibClient:
@@ -305,3 +311,12 @@ class LinovelibClient:
                     chapter.missing_reason = None
                     recovered.append((volume.title, chapter.title, candidate))
         return recovered
+
+
+PLUGIN = SitePlugin(
+    name='linovelib',
+    client=LinovelibClient,
+    base_url='https://www.linovelib.com',
+    domains=('linovelib.com',),
+    parse_book_url=parse_book_url,
+)

@@ -45,7 +45,7 @@ class ApplicationRuntime:
             attempts=settings.attempts,
             checkpoint=control.checkpoint,
         )
-        site = SITES[settings.source]['client'](
+        site = SITES[settings.source].client(
             settings, cache, fetcher, control,
         )
         assets = AssetDownloader(settings, cache, fetcher, control)

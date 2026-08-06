@@ -10,7 +10,8 @@ SOURCE = ROOT / 'src' / 'ebookhack'
 sys.path.insert(0, str(ROOT / 'src'))
 
 from ebookhack.runtime import ApplicationRuntime  # noqa: E402
-from ebookhack.site import SITES  # noqa: E402
+from ebookhack.site import SITES, parse_book_url, register_site  # noqa: E402
+from ebookhack.site.protocols import SitePlugin  # noqa: E402
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -33,9 +34,42 @@ class ArchitectureTests(unittest.TestCase):
     def test_site_registry_entries_are_symmetric(self):
         self.assertEqual(set(SITES), {'linovelib', 'wenku8'})
         for source, entry in SITES.items():
-            self.assertTrue(callable(entry['client']), source)
-            self.assertTrue(entry['base_url'].startswith('https://'), source)
-            self.assertTrue(entry['domains'], source)
+            self.assertEqual(entry.name, source)
+            self.assertTrue(callable(entry.client), source)
+            self.assertTrue(entry.base_url.startswith('https://'), source)
+            self.assertTrue(entry.domains, source)
+            self.assertTrue(callable(entry.parse_book_url), source)
+
+    def test_registered_site_plugins_parse_book_urls(self):
+        self.assertEqual(
+            parse_book_url('https://www.linovelib.com/novel/204/catalog'),
+            ('linovelib', '204'),
+        )
+        self.assertEqual(
+            parse_book_url('https://www.wenku8.net/book/2253.htm'),
+            ('wenku8', '2253'),
+        )
+
+    def test_runtime_site_registry_accepts_third_party_plugin(self):
+        class DummyClient:
+            pass
+
+        plugin = SitePlugin(
+            name='dummy',
+            client=DummyClient,
+            base_url='https://dummy.example',
+            domains=('dummy.example',),
+            parse_book_url=lambda url: '42' if '/books/42' in url else None,
+        )
+        try:
+            register_site(plugin)
+            self.assertIs(SITES['dummy'], plugin)
+            self.assertEqual(
+                parse_book_url('https://dummy.example/books/42'),
+                ('dummy', '42'),
+            )
+        finally:
+            SITES.pop('dummy', None)
 
     def test_domain_and_site_layers_do_not_import_cli_or_runtime(self):
         forbidden = {'cli', 'commands', 'runtime', 'ui'}
